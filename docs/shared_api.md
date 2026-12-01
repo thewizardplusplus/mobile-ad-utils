@@ -4,17 +4,19 @@ The following types and operations are shared across ad formats. Signatures desc
 
 See [Java coding conventions](coding_conventions.md) for identifier types, optional values, and timestamps.
 
+### Plugin options
+
+Construct the plugin with `AdsPlugin(PluginOptions options)`. Start with `PluginOptions.builder()` and call the required `setContext(Context context)` with an Activity or an application context. The builder derives the application context for SDK initialization. When given an Activity, it also makes that host available for UI operations while resumed, without retaining it strongly after use. With an application context alone, the plugin can initialize and load fullscreen ads; UI operations require a current resumed Activity observed through the application lifecycle.
+
+The builder accepts an optional `setEventScheduler(Scheduler scheduler)` and returns immutable options from `build()`. Omitting the setter selects the default event scheduler.
+
 ### SDK Initialization
 
-- `void initialize(PrivacyOptions options, InitializationListener listener)`
+- `void initialize(PrivacyOptions options)`
   - Applies privacy settings before initializing the SDK.
-  - Completes asynchronously through `onInitialized()`.
+  - Completes asynchronously through `SdkInitialized`.
   - Repeated calls must not restart initialization.
   - Automatic SDK initialization must be disabled when using this explicit initialization flow.
-- `InitializationListener`
-  - `void onInitialized()`
-  - No SDK initialization-failure callback is exposed by the documented API.
-  - Plugin validation errors must be reported separately.
 
 ### Privacy Options
 
@@ -59,5 +61,7 @@ See [Java coding conventions](coding_conventions.md) for identifier types, optio
 - Every ad event identifies its originating handle.
 - Errors preserve available SDK details and distinguish SDK failures from plugin errors.
 - Impression data contains advertising and revenue information, not a user profile.
-- Event callbacks are serialized on the plugin's documented callback thread.
+- Construct the plugin and call initialization, factories, and handle commands (`load`, `show`, `setVisible`, `destroy`) on the Android main thread. Calling one from another thread throws `IllegalStateException` synchronously. Applications can obtain event streams, subscribe, and dispose from any thread. The Rx scheduler controls event delivery.
+- Reject invalid arguments synchronously with `IllegalArgumentException` and invalid operation order with `IllegalStateException`. For example, a disallowed targeting location is an argument error, and showing before loading is a state error. A rejected command produces no operation event.
+- Report a failure of an accepted operation as an Rx event. For example, showing a loaded fullscreen ad without a resumed Activity produces `AdShowFailed`.
 - The plugin does not automatically retry failed requests or show loaded ads.
