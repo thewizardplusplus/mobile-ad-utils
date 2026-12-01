@@ -1,16 +1,22 @@
 ## Sticky Banner API
 
+For event payloads and subscriptions, see [RxJava event access](rxjava_event_access_api.md).
+
 ### Creation
 
-- `BannerHandle createBanner(BannerOptions options, BannerListener listener)`
+- `BannerHandle createBanner(BannerOptions options)`
   - Returns a handle immediately.
   - Creates and configures the Android View asynchronously.
-  - Reports completion and calculated dimensions through `onCreated()`.
+  - Reports completion and calculated dimensions through `BannerCreated`.
   - Requires completed SDK initialization.
   - Does not load an advertisement.
   - Creates the banner hidden by default.
 
 - `BannerOptions`
+  - Use `BannerOptions.builder()` with `setWidth(BannerWidth width)` and `setPlacement(BannerPlacement placement)` to supply the required settings.
+  - `setContainer(ViewGroup container)` selects an optional host for this banner. The built options represent it as `Optional<ViewGroup>`. When omitted, the plugin uses the resumed Activity's content container (`android.R.id.content`).
+  - Resolve the container during banner creation. If the current Activity or a usable container in its view hierarchy is unavailable, publish `BannerCreationFailed`.
+  - Measure available width and apply placement within the selected container. Destroying the banner removes only the views added by the plugin.
   - `BannerWidth width`
     - `BannerWidth.available()` — available application width.
     - `BannerWidth.fraction(double fraction)` — fraction of available width; `0 < fraction <= 1`.
@@ -18,7 +24,7 @@
   - `BannerPlacement placement`
     - Supports top or bottom placement.
     - Supports left, center, or right alignment.
-  - Available width excludes applicable system insets.
+  - Available width excludes container padding and applicable system insets, counting insets already applied by the host only once.
 
 - `BannerSize`
   - `int widthDp`, `int heightDp`
@@ -29,7 +35,7 @@
 ### Operations
 
 - `void load(AdRequest request)`
-  - Available after `onCreated()`.
+  - Available after `BannerCreated`.
   - Starts asynchronous ad loading.
   - A loaded advertisement renders automatically when the banner is visible.
   - Subsequent sticky-banner refreshes are managed by the SDK.
@@ -42,27 +48,26 @@
 - `void destroy()`
   - Removes the View and releases SDK resources.
   - Is idempotent.
-  - Suppresses subsequent listener notifications.
+  - Suppresses new events for this handle.
   - Invalidates the handle for further operations.
 
 ### Events
 
-- `BannerListener`
-  - `void onCreated(BannerHandle banner, BannerSize size)`
-    - The banner is ready to accept a load request.
-  - `void onCreationFailed(BannerHandle banner, PluginError error)`
-    - Plugin-side creation failed.
-  - `void onLoaded(BannerHandle banner)`
-    - An advertisement loaded successfully.
-    - May occur repeatedly during the handle's lifetime.
-  - `void onLoadFailed(BannerHandle banner, AdError error)`
-    - Ad loading failed.
-    - Does not automatically hide or destroy the banner.
-  - `void onClicked(BannerHandle banner)`
-    - The SDK registered an ad click.
-  - `void onImpression(BannerHandle banner, Optional<ImpressionData> data)`
-    - The SDK registered an impression.
-    - When impression data is available, the value exposes the original ILRD JSON. Otherwise, `data` is `Optional.empty()`.
+- `BannerCreated`
+  - The banner is ready to accept a load request.
+- `BannerCreationFailed`
+  - Plugin-side creation failed.
+- `AdLoaded`
+  - An advertisement loaded successfully.
+  - May occur repeatedly during the handle's lifetime.
+- `AdLoadFailed`
+  - Ad loading failed.
+  - Does not automatically hide or destroy the banner.
+- `AdClicked`
+  - The SDK registered an ad click.
+- `AdImpression`
+  - The SDK registered an impression.
+  - When impression data is available, the value exposes the original ILRD JSON. Otherwise, `data` is `Optional.empty()`.
 
 ### Layout Responsibility
 

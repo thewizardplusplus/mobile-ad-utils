@@ -15,3 +15,19 @@ A method may also provide an overload that omits an optional argument. For examp
 ## Timestamps
 
 Use `java.time.Instant` for timestamps throughout the plugin. An `Instant` identifies a point on the timeline independently of the device's time zone. Apply a time zone when formatting for local display. When an external format requires a numeric timestamp, convert at that boundary using the units specified by the format.
+
+## Value types
+
+Use Google AutoValue (`@AutoValue`) for data objects such as `Reward`, `BannerSize`, request and options snapshots, and concrete Rx events. Declare properties as abstract accessors such as `amount()` and `eventId()`. AutoValue generates their implementations and the value-based `equals()`, `hashCode()`, and `toString()` methods.
+
+Keep the common event contract on `AdEvent`. Annotate concrete types such as `RewardEarned`, and use `eventId()` to recognize the same event during replay.
+
+Snapshot mutable inputs when building a value. For example, store an immutable copy of the supplied targeting tags and copy SDK error or impression data before publishing an event. Options that select a live `ViewGroup` or `Scheduler` hold a reference to that object, whose state can still change.
+
+Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods directly.
+
+## Options builders
+
+Expose a parameterless `builder()` factory and chainable `set…` methods for both required and optional settings. `build()` validates that every required setting was supplied and throws `IllegalStateException` if any is missing. A successful build returns immutable options.
+
+Declare the builder with `@AutoValue.Builder`. For an optional property such as `Optional<Scheduler> eventScheduler()`, expose a setter that accepts the present value (`setEventScheduler(Scheduler scheduler)`). AutoValue supplies `Optional.empty()` when the setter is omitted.

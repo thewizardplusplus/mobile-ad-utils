@@ -6,10 +6,8 @@ This specification defines RxJava 3 access to the plugin events previously defin
 
 - One shared event source exists per `AdsPlugin` instance.
 - The plugin exposes all events; each ad handle exposes a filtered view of the same source.
-- This document defines the reactive alternative to the listener-based event delivery in [sticky_banner_api.md](sticky_banner_api.md) and [fullscreen_ads_api.md](fullscreen_ads_api.md).
-  - Existing operation and event meanings remain unchanged.
-  - The reactive API does not require application listeners during initialization or ad creation.
-  - SDK listeners remain an internal implementation detail.
+- RxJava is the sole public event API for [banners](sticky_banner_api.md) and [fullscreen ads](fullscreen_ads_api.md). SDK listeners are internal.
+- Each factory assigns the handle ID and connects its events to the plugin source before starting work that can publish an event. Subscription after factory return includes any early events through replay.
 
 ## Configuration
 
@@ -42,37 +40,30 @@ This specification defines RxJava 3 access to the plugin events previously defin
 ### Event Types
 
 - `SdkInitialized`
-  - Maps to `onInitialized()`; SDK initialization completed.
+  - SDK initialization completed.
   - No SDK initialization-failure event is invented.
 - `BannerCreated`
-  - Maps to banner `onCreated()`.
   - `BannerSize size` — calculated banner dimensions; the handle can accept a load request.
 - `BannerCreationFailed`
-  - Maps to banner `onCreationFailed()`.
   - `PluginError error` — plugin-side creation failure.
 - `AdLoaded`
-  - Maps to `onLoaded()` for all three formats.
   - Banner refreshes may produce multiple events over one handle's lifetime.
 - `AdLoadFailed`
-  - Maps to `onLoadFailed()` for all three formats.
   - `AdError error` — load failure details.
 - `AdShown`
-  - Maps to fullscreen `onShown()`; the advertising screen was displayed.
+  - The advertising screen was displayed.
   - Does not mean video completion or reward eligibility.
 - `AdShowFailed`
-  - Maps to fullscreen `onShowFailed()`.
   - `AdError error` — show failure details.
 - `AdDismissed`
-  - Maps to fullscreen `onDismissed()`; the advertising screen closed.
+  - The advertising screen closed.
   - Does not distinguish early closure from closure after full viewing.
 - `AdClicked`
-  - Maps to `onClicked()` for all three formats.
+  - The SDK registered a click for the originating handle.
 - `AdImpression`
-  - Maps to `onImpression()` for all three formats.
   - `Optional<ImpressionData> data` — optional; preserves available original ILRD JSON.
   - Represents an SDK-registered impression, not exact display start, viewing completion, or a user profile.
 - `RewardEarned`
-  - Maps to rewarded `onRewarded()`.
   - `Reward reward` — immutable copied values: `int amount`, `String type`.
   - Confirms reward eligibility; the application grants and persists the reward.
   - Published at most once per rewarded handle; replay may deliver that same event again.
@@ -127,7 +118,7 @@ The plugin and every `BannerHandle` and `FullscreenHandle` expose:
 - Initialization success and ad notifications do not require a return value or synchronous response from the application.
 - Load, show, and banner-creation failures are event values, not terminal `onError()` signals.
   - One ad failure must not terminate the shared stream.
-  - Validation errors retain their separately defined reporting behavior.
+  - The [shared API](shared_api.md) defines synchronous argument and state errors.
 - Consumer processing must not control internal SDK cleanup or lifecycle correctness.
 
 ## History and Subscription Lifetime
@@ -148,10 +139,11 @@ The plugin and every `BannerHandle` and `FullscreenHandle` expose:
 ## Usage Example
 
 ```java
-import java.util.Optional;
-
-PluginOptions options = new PluginOptions();
-options.eventScheduler = Optional.of(gameScheduler);
+// On the Android main thread, with the host Activity.
+PluginOptions options = PluginOptions.builder()
+    .setContext(activity)
+    .setEventScheduler(gameScheduler)
+    .build();
 AdsPlugin plugin = new AdsPlugin(options);
 
 // After SDK initialization, create a rewarded handle.
