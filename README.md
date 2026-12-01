@@ -1,6 +1,6 @@
 # mobile-ad-utils
 
-Java API specification for integrating Yandex Mobile Ads into Android applications, covering sticky banners, interstitial ads, rewarded ads, and event delivery through RxJava 3.
+A Java plugin for integrating Yandex Mobile Ads into Android applications.
 
 **Disclaimer:** This project is independent and is not affiliated with Yandex.
 
