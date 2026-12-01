@@ -31,3 +31,22 @@ Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods dir
 Expose a parameterless `builder()` factory and chainable `set…` methods for both required and optional settings. `build()` validates that every required setting was supplied and throws `IllegalStateException` if any is missing. A successful build returns immutable options.
 
 Declare the builder with `@AutoValue.Builder`. For an optional property such as `Optional<Scheduler> eventScheduler()`, expose a setter that accepts the present value (`setEventScheduler(Scheduler scheduler)`). AutoValue supplies `Optional.empty()` when the setter is omitted.
+
+## Testing
+
+### Choosing a test environment
+
+- **Plain JVM** (`src/test`). Use JUnit when the behavior can be exercised through existing Java code without constructing `AdsPlugin` or using the Android framework. For event logic, use real RxJava streams and a `TestSubscriber`. A fake ad SDK adapter can deliver callbacks in the order the test needs.
+- **Robolectric** (`src/test`). Choose this when the behavior is easiest to exercise through the public plugin API or depends on Android lifecycle, views, or the main looper. Supply the required context through `PluginOptions.builder().setContext(...)`. Use AndroidX Test's `ApplicationProvider` for an application context or `ActivityScenario` when the operation needs a resumed activity. Construct the plugin and invoke its commands on the Android main thread.
+- **Android instrumentation** (`src/androidTest`). Use AndroidX Test's `AndroidJUnitRunner` on an emulator for behavior that needs verification against the Android runtime. Use `ActivityScenario` to host the plugin and drive lifecycle transitions. Use a fake SDK adapter for deterministic Android integration tests and a Yandex test ad unit for the real SDK smoke test.
+
+### Starting cases
+
+- Start a fullscreen load, destroy the handle, then deliver a successful load callback from the fake adapter. Assert that subscribers receive no `AdLoaded` event for the destroyed handle. Use a plain JVM test if the handle logic can run independently, or Robolectric if reaching that state requires the plugin.
+- Create a banner in a container that already has a child view. After `BannerCreated`, destroy the banner and verify that the original child remains and the plugin's views are gone.
+- With the real SDK and a test interstitial, initialize the plugin, load the ad, and show it from a resumed activity. Verify that the handle emits `AdLoaded`, `AdShown`, and `AdDismissed` in order when the ad is closed.
+
+### CI schedule
+
+- **Every pull request:** run plain JVM and Robolectric tests, plus a short emulator integration suite with the fake SDK adapter.
+- **On a schedule or before release:** run the real SDK smoke test on an emulator with a test ad unit.
