@@ -24,7 +24,7 @@ Keep the common event contract on `AdEvent`. Annotate concrete types such as `Re
 
 Snapshot mutable inputs when building a value. For example, store an immutable copy of the supplied targeting tags and copy SDK error or impression data before publishing an event. Options that select a live `ViewGroup` or `Scheduler` hold a reference to that object, whose state can still change.
 
-Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods directly. Consider AutoFactory for internal construction if passing the same dependencies to several factories becomes repetitive.
+Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods directly.
 
 ## Options builders
 
