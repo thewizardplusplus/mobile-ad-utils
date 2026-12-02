@@ -50,3 +50,24 @@ Declare the builder with `@AutoValue.Builder`. For an optional property such as 
 
 - **On every pull request**, run the plain JVM and Robolectric test suites.
 - **On manual request only** (`workflow_dispatch`), run the smoke test on an Android emulator with the real Yandex Mobile Ads SDK and a test ad unit.
+
+## Project structure
+
+Use Android Studio's **Android Library** module template as the baseline. The project has one Gradle module, `:library`, which applies `com.android.library` and builds the Java plugin as an AAR. [Android Library template recipe](https://github.com/JetBrains/android/tree/master/android-npw/src/com/android/tools/idea/npw/module/recipes/androidModule)
+
+For a file-only starting point, copy the Gradle Wrapper scripts and `gradle/wrapper/`, the root Gradle configuration and the library build script from the Android team's [Gradle example](https://github.com/android/gradle-recipes/tree/agp-9.0/testFixtures). These files are available directly on GitHub without running Android Studio or a generator. Adapt the example's `lib` module to `library`, include only `:library` in `settings.gradle.kts`, and omit the sample app and test-fixture configuration.
+
+```text
+settings.gradle.kts           # Includes :library
+build.gradle.kts              # Root build configuration
+gradle.properties
+gradlew, gradlew.bat          # Gradle Wrapper launchers
+gradle/wrapper/               # Wrapper JAR and properties
+docs/                         # Project specification and conventions
+library/
+  build.gradle.kts            # Android library configuration and dependencies
+  src/main/AndroidManifest.xml
+  src/main/java/              # Plugin implementation
+  src/test/java/              # JVM and Robolectric tests
+  src/androidTest/java/       # Emulator smoke test
+```
