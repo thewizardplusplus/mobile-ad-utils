@@ -42,8 +42,8 @@ Declare the builder with `@AutoValue.Builder`. For an optional property such as 
 
 ### Starting cases
 
-- Start a fullscreen load, destroy the handle, then deliver a successful load callback from the fake adapter. Assert that subscribers receive no `AdLoaded` event for the destroyed handle. Use a plain JVM test if the handle logic can run independently, or Robolectric if reaching that state requires the plugin.
-- Create a banner in a container that already has a child view. After `BannerCreated`, destroy the banner and verify that the original child remains and the plugin's views are gone.
+- **Interstitial with a fake SDK adapter.** Create and initialize the plugin. After observing `SdkInitialized` on the plugin stream, call `createInterstitial()` and subscribe to the returned handle's events. Call `load(request)` and observe `AdLoaded`, then call `show()` from a resumed activity and observe `AdShown`. Have the fake report dismissal and verify that the handle emits `AdDismissed`.
+- **Sticky banner with a fake SDK adapter.** After plugin initialization, create a banner in the test activity's container. Verify that `BannerCreated` reports the expected size. Call `load(request)` and observe `AdLoaded`. Call `setVisible(true)` and verify that the banner view is visible in the container. Call `destroy()` and verify that the view has been removed.
 - With the real SDK and a test interstitial, initialize the plugin, load the ad, and show it from a resumed activity. Verify that the handle emits `AdLoaded`, `AdShown`, and `AdDismissed` in order when the ad is closed.
 
 ### CI schedule
