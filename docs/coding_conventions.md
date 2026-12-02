@@ -31,3 +31,22 @@ Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods dir
 Expose a parameterless `builder()` factory and chainable `set…` methods for both required and optional settings. `build()` validates that every required setting was supplied and throws `IllegalStateException` if any is missing. A successful build returns immutable options.
 
 Declare the builder with `@AutoValue.Builder`. For an optional property such as `Optional<Scheduler> eventScheduler()`, expose a setter that accepts the present value (`setEventScheduler(Scheduler scheduler)`). AutoValue supplies `Optional.empty()` when the setter is omitted.
+
+## Testing
+
+### Choosing a test environment
+
+- **Plain JVM** (`src/test`). Use JUnit when the behavior can be exercised through existing Java code without constructing `AdsPlugin` or using the Android framework. For event logic, use real RxJava streams and a `TestSubscriber`. A fake ad SDK adapter can deliver callbacks in the order the test needs.
+- **Robolectric** (`src/test`). Choose this when the behavior is easiest to exercise through the public plugin API or depends on Android lifecycle, views, or the main looper. Supply the required context through `PluginOptions.builder().setContext(...)`. Use AndroidX Test's `ApplicationProvider` for an application context or `ActivityScenario` when the operation needs a resumed activity. Construct the plugin and invoke its commands on the Android main thread.
+- **Android instrumentation** (`src/androidTest`). Use AndroidX Test's `AndroidJUnitRunner` on an emulator for behavior that needs verification against the Android runtime. Use `ActivityScenario` to host the plugin and drive lifecycle transitions. Run the smoke test with the real Yandex Mobile Ads SDK and a test ad unit.
+
+### Starting cases
+
+- **Interstitial with a fake SDK adapter.** Create and initialize the plugin. After observing `SdkInitialized` on the plugin stream, call `createInterstitial()` and subscribe to the returned handle's events. Call `load(request)` and observe `AdLoaded`, then call `show()` from a resumed activity and observe `AdShown`. Have the fake report dismissal and verify that the handle emits `AdDismissed`.
+- **Sticky banner with a fake SDK adapter.** After plugin initialization, create a banner in the test activity's container. Verify that `BannerCreated` reports the expected size. Call `load(request)` and observe `AdLoaded`. Call `setVisible(true)` and verify that the banner view is visible in the container. Call `destroy()` and verify that the view has been removed.
+- With the real SDK and a test interstitial, initialize the plugin, load the ad, and show it from a resumed activity. Verify that the handle emits `AdLoaded`, `AdShown`, and `AdDismissed` in order when the ad is closed.
+
+### CI schedule
+
+- **On every pull request**, run the plain JVM and Robolectric test suites.
+- **On manual request only** (`workflow_dispatch`), run the smoke test on an Android emulator with the real Yandex Mobile Ads SDK and a test ad unit.
