@@ -1,0 +1,53 @@
+# Plugin development plan
+
+Implement and verify each step in a small pull request. The first end-to-end milestone is a test interstitial that loads, appears, and closes on an Android emulator. Follow the [API specifications and coding conventions](docs/README.md).
+
+## 1. Build the Android library
+
+Add the Gradle Wrapper, the `:library` module, and a minimal manifest. Select compatible JDK, Android Gradle Plugin, and Yandex Mobile Ads SDK versions. Set `minSdk` and verify support for `Optional` and `Instant`.
+
+**Verify:** From a clean checkout, `./gradlew :library:assembleDebug` resolves the SDK dependency and produces an AAR.
+
+## 2. Publish the first event through the public API
+
+Implement `PluginOptions`, `AdsPlugin`, and `initialize()` using AutoValue, RxJava, and a fake SDK adapter that controls when initialization completes. Define the plugin lifetime and the behavior of repeated initialization with different privacy options. Update the RxJava usage example to use the AutoValue accessors `eventId()` and `reward()`. Configure CI to run plain JVM and Robolectric tests on each pull request.
+
+**Verify:** In Robolectric, supply the required context, initialize the plugin, and observe `SdkInitialized`. A late subscriber receives the same event ID.
+
+## 3. Initialize the real SDK
+
+Connect the Yandex SDK adapter, disable automatic initialization, and apply privacy settings before initializing the SDK. Add a manually triggered emulator smoke test.
+
+**Verify:** From a test activity, initialize the plugin and observe `SdkInitialized` on `plugin.events()` after the real SDK callback.
+
+## 4. Load an interstitial
+
+Implement `createInterstitial()`, `AdRequest`, and `load()`. Expose load events on the plugin stream and filter each handle's stream by its ID.
+
+**Verify:** Use the fake adapter to exercise a successful load and a failed load followed by a successful retry. In the emulator smoke test, load a Yandex test interstitial and observe `AdLoaded` on its handle.
+
+## 5. Show and dismiss an interstitial
+
+Implement `show()` using the resumed activity, handle show and dismissal callbacks, and implement `destroy()`.
+
+**Verify:** On the emulator, run the full sequence from initialization through `AdLoaded`, `AdShown`, and `AdDismissed`. In Robolectric, verify that showing before loading throws `IllegalStateException` and that showing a loaded ad without a resumed activity emits `AdShowFailed`.
+
+After this milestone, review clicks, impressions, error details, targeting, and destruction during loading against the [fullscreen specification](docs/fullscreen_ads_api.md). Track outstanding behavior in small follow-up pull requests.
+
+## 6. Support rewarded ads
+
+Reuse `FullscreenHandle` for `createRewarded()` and map the SDK reward callback to `RewardEarned`.
+
+**Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Repeated reward callbacks publish at most one event per handle, and replay preserves its `eventId()`.
+
+## 7. Create and place a sticky banner
+
+Implement `createBanner()`, resolve the container, and create the initially hidden banner view. Publish its calculated dimensions in `BannerCreated`.
+
+**Verify:** In a test activity, create the banner in a selected container. Check that the view is attached and hidden and that the handle emits `BannerCreated` with the expected size.
+
+## 8. Load, show, and remove a sticky banner
+
+Implement banner loading, visibility changes, and cleanup through `destroy()`.
+
+**Verify:** After `BannerCreated`, call `load()` with a test request and observe `AdLoaded`. Call `setVisible(true)` and verify that the banner is visible. Destroy it and verify that the container still contains its original child views and that the plugin's views have been removed.
