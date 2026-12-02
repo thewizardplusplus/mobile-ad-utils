@@ -38,7 +38,7 @@ Declare the builder with `@AutoValue.Builder`. For an optional property such as 
 
 - **Plain JVM** (`src/test`). Use JUnit when the behavior can be exercised through existing Java code without constructing `AdsPlugin` or using the Android framework. For event logic, use real RxJava streams and a `TestSubscriber`. A fake ad SDK adapter can deliver callbacks in the order the test needs.
 - **Robolectric** (`src/test`). Choose this when the behavior is easiest to exercise through the public plugin API or depends on Android lifecycle, views, or the main looper. Supply the required context through `PluginOptions.builder().setContext(...)`. Use AndroidX Test's `ApplicationProvider` for an application context or `ActivityScenario` when the operation needs a resumed activity. Construct the plugin and invoke its commands on the Android main thread.
-- **Android instrumentation** (`src/androidTest`). Use AndroidX Test's `AndroidJUnitRunner` on an emulator for behavior that needs verification against the Android runtime. Use `ActivityScenario` to host the plugin and drive lifecycle transitions. Use a fake SDK adapter for deterministic Android integration tests and a Yandex test ad unit for the real SDK smoke test.
+- **Android instrumentation** (`src/androidTest`). Use AndroidX Test's `AndroidJUnitRunner` on an emulator for behavior that needs verification against the Android runtime. Use `ActivityScenario` to host the plugin and drive lifecycle transitions. Run the smoke test with the real Yandex Mobile Ads SDK and a test ad unit.
 
 ### Starting cases
 
@@ -48,5 +48,5 @@ Declare the builder with `@AutoValue.Builder`. For an optional property such as 
 
 ### CI schedule
 
-- **Every pull request:** run plain JVM and Robolectric tests, plus a short emulator integration suite with the fake SDK adapter.
-- **On a schedule or before release:** run the real SDK smoke test on an emulator with a test ad unit.
+- **On every pull request**, run the plain JVM and Robolectric test suites.
+- **On manual request only** (`workflow_dispatch`), run the smoke test on an Android emulator with the real Yandex Mobile Ads SDK and a test ad unit.
