@@ -1,5 +1,8 @@
 # mobile-ad-utils
 
+[![Linters](https://github.com/thewizardplusplus/mobile-ad-utils/actions/workflows/lint.yml/badge.svg?event=pull_request)](https://github.com/thewizardplusplus/mobile-ad-utils/actions/workflows/lint.yml)
+[![Tests](https://github.com/thewizardplusplus/mobile-ad-utils/actions/workflows/tests.yml/badge.svg?event=pull_request)](https://github.com/thewizardplusplus/mobile-ad-utils/actions/workflows/tests.yml)
+
 A Java plugin for integrating Yandex Mobile Ads into Android applications.
 
 **Disclaimer:** This project is independent and is not affiliated with Yandex.

@@ -1,5 +1,7 @@
 plugins {
     id("com.android.library")
+    checkstyle
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 android {
@@ -10,6 +12,11 @@ android {
         // Optional (API 24) and Instant (API 26) are both available natively.
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    lint {
+        warningsAsErrors = true
+        checkTestSources = true
     }
 
     testOptions {
@@ -27,7 +34,7 @@ dependencies {
     implementation("io.reactivex.rxjava3:rxandroid:3.0.2")
     implementation("com.yandex.android:mobileads:8.6.0")
 
-    val autoValueVersion = "1.11.0"
+    val autoValueVersion = "1.11.1"
     compileOnly("com.google.auto.value:auto-value-annotations:$autoValueVersion")
     annotationProcessor("com.google.auto.value:auto-value:$autoValueVersion")
 
@@ -35,10 +42,34 @@ dependencies {
     val androidTestCore = "androidx.test:core:1.7.0"
     testImplementation(junit)
     testImplementation(androidTestCore)
-    testImplementation("org.robolectric:robolectric:4.16.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 
     androidTestImplementation(junit)
     androidTestImplementation(androidTestCore)
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
+
+spotless {
+    java {
+        target("src/**/*.java")
+        googleJavaFormat("1.28.0")
+    }
+}
+
+checkstyle {
+    toolVersion = "10.26.1"
+    maxWarnings = 0
+}
+
+val checkstyleJava by tasks.registering(Checkstyle::class) {
+    source(fileTree("src") { include("**/*.java") })
+    classpath = files()
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+}
+
+tasks.register("lintAll") {
+    group = "verification"
+    description = "Checks Android lint, Java style rules, and Java formatting."
+    dependsOn("lintDebug", checkstyleJava, "spotlessCheck")
 }
