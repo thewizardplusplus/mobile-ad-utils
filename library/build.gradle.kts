@@ -62,10 +62,15 @@ checkstyle {
     maxWarnings = 0
 }
 
-val checkstyleJava by tasks.registering(Checkstyle::class) {
+val checkstyleJava = tasks.register<Checkstyle>("checkstyleJava") {
     source(fileTree("src") { include("**/*.java") })
     classpath = files()
-    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+    val checkstyleJar = configurations.checkstyle.get().incoming.artifactView {
+        componentFilter { id ->
+            id is ModuleComponentIdentifier && id.group == "com.puppycrawl.tools" && id.module == "checkstyle"
+        }
+    }.files
+    config = resources.text.fromArchiveEntry(checkstyleJar, "google_checks.xml")
 }
 
 tasks.register("lintAll") {

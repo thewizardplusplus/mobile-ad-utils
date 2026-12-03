@@ -8,7 +8,7 @@ Consult the [development plan](TODO.md) before implementing a planned step. Upda
 
 ## Running linters
 
-Before completing each task, run `./gradlew :library:lintAll --continue` to check Android Lint, Checkstyle, and Java formatting. The flag lets independent checks finish even if one fails. Fix all warnings and errors, then rerun the checks until they pass. To apply google-java-format with Spotless, run `./gradlew :library:spotlessApply` separately.
+Before completing each task, run `./gradlew :library:lintAll --continue` to check Android Lint, the bundled Google Checks profile for Checkstyle, and Java formatting. The flag lets independent checks finish even if one fails. Fix all warnings and errors, then rerun the checks until they pass. To apply google-java-format with Spotless, run `./gradlew :library:spotlessApply` separately.
 
 ## Running tests
 
