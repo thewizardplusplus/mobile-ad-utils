@@ -12,11 +12,15 @@ Add the Gradle Wrapper, the `:library` module, and a minimal manifest. Select co
 
 ## 2. Publish the first event through the public API
 
+**Status:** Pull request CI is configured. The public API and its tests are pending.
+
 Implement `PluginOptions`, `AdsPlugin`, and `initialize()` using AutoValue, RxJava, and a fake SDK adapter that controls when initialization completes. Define the plugin lifetime and the behavior of repeated initialization with different privacy options. Update the RxJava usage example to use the AutoValue accessors `eventId()` and `reward()`. Configure CI to run plain JVM and Robolectric tests on each pull request.
 
 **Verify:** In Robolectric, supply the required context, initialize the plugin, and observe `SdkInitialized`. A late subscriber receives the same event ID.
 
 ## 3. Initialize the real SDK
+
+**Status:** The manual emulator workflow is configured. SDK integration and the smoke test are pending.
 
 Connect the Yandex SDK adapter, disable automatic initialization, and apply privacy settings before initializing the SDK. Add a manually triggered emulator smoke test.
 
