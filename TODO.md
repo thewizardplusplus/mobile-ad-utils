@@ -4,6 +4,8 @@ Implement and verify each step in a small pull request. The first end-to-end mil
 
 ## 1. Build the Android library
 
+**Status:** Complete. Verified that a clean checkout resolves Yandex Mobile Ads and produces `library/build/outputs/aar/library-debug.aar` with the command below.
+
 Add the Gradle Wrapper, the `:library` module, and a minimal manifest. Select compatible JDK, Android Gradle Plugin, and Yandex Mobile Ads SDK versions. Set `minSdk` and verify support for `Optional` and `Instant`.
 
 **Verify:** From a clean checkout, `./gradlew :library:assembleDebug` resolves the SDK dependency and produces an AAR.

@@ -4,6 +4,15 @@ A Java plugin for integrating Yandex Mobile Ads into Android applications.
 
 **Disclaimer:** This project is independent and is not affiliated with Yandex.
 
+## Build
+
+Use JDK 21 and install Android SDK Platform 36 and Build Tools 36.0.0.
+Run `./gradlew :library:assembleDebug` to build
+`library/build/outputs/aar/library-debug.aar`.
+
+The library supports Android 8.0 (API 26) and newer. Both
+`java.util.Optional` and `java.time.Instant` are available on these devices.
+
 ## Documentation
 
 [API specifications and coding conventions](docs/README.md)
