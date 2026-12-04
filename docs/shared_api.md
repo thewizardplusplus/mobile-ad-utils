@@ -63,7 +63,7 @@ The builder accepts an optional `setEventScheduler(Scheduler scheduler)` and ret
 - Errors preserve available SDK details and distinguish SDK failures from plugin errors.
 - Impression data contains advertising and revenue information, not a user profile.
 - Construct the plugin and call initialization, factories, and handle commands (`load`, `show`, `setVisible`, `destroy`) on the Android main thread. Calling one from another thread throws `IllegalStateException` synchronously. Applications can obtain event streams, subscribe, and dispose from any thread. The Rx scheduler controls event delivery.
-- AutoValue options builders reject null setter arguments with `NullPointerException` and missing required properties with `IllegalStateException` at build time.
-- Reject invalid command arguments synchronously with `IllegalArgumentException` and invalid operation order with `IllegalStateException`. For example, a disallowed targeting location is an argument error, and showing before loading is a state error. A rejected command produces no operation event.
+- Passing null for a required reference throws `NullPointerException`. Building options with a missing required property throws `IllegalStateException`.
+- Reject invalid non-null command arguments synchronously with `IllegalArgumentException` and invalid operation order with `IllegalStateException`. For example, a disallowed targeting location is an argument error, and showing before loading is a state error. A rejected command produces no operation event.
 - Report a failure of an accepted operation as an Rx event. For example, showing a loaded fullscreen ad without a resumed Activity produces `AdShowFailed`.
 - The plugin does not automatically retry failed requests or show loaded ads.

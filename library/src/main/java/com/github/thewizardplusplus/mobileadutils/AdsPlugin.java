@@ -2,11 +2,13 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import android.os.Handler;
 import android.os.Looper;
+import androidx.annotation.NonNull;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
 import io.reactivex.rxjava3.processors.FlowableProcessor;
 import io.reactivex.rxjava3.processors.ReplayProcessor;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -20,24 +22,24 @@ public final class AdsPlugin {
   private Optional<PrivacyOptions> privacy = Optional.empty();
 
   /** Creates an uninitialized plugin on the Android main thread. */
-  public AdsPlugin(PluginOptions options) {
+  public AdsPlugin(@NonNull PluginOptions options) {
     // Simulate SDK completion on the next main-loop turn until the real adapter is integrated.
     this(
         options,
         (context, settings, callback) -> new Handler(Looper.getMainLooper()).post(callback));
   }
 
-  AdsPlugin(PluginOptions options, SdkAdapter sdk) {
+  AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
     requireMainThread();
-    this.options = Arguments.required(options, "options");
-    this.sdk = Arguments.required(sdk, "sdk");
+    this.options = Objects.requireNonNull(options, "options");
+    this.sdk = Objects.requireNonNull(sdk, "sdk");
     scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
   }
 
   /** Starts initialization once, accepting subsequent calls with identical privacy settings. */
-  public void initialize(PrivacyOptions settings) {
+  public void initialize(@NonNull PrivacyOptions settings) {
     requireMainThread();
-    Arguments.required(settings, "settings");
+    Objects.requireNonNull(settings, "settings");
     if (privacy.isPresent()) {
       if (!privacy.get().equals(settings)) {
         throw new IllegalStateException(
@@ -58,13 +60,15 @@ public final class AdsPlugin {
   }
 
   /** Returns retained and future events on the configured scheduler. */
+  @NonNull
   public Flowable<AdEvent> events() {
     return events(scheduler);
   }
 
   /** Returns retained and future events on the specified delivery scheduler. */
-  public Flowable<AdEvent> events(Scheduler deliveryScheduler) {
-    return source.hide().observeOn(Arguments.required(deliveryScheduler, "scheduler"));
+  @NonNull
+  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
+    return source.hide().observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
   }
 
   private static void requireMainThread() {

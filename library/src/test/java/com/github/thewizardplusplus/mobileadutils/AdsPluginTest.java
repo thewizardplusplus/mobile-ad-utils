@@ -95,6 +95,14 @@ public final class AdsPluginTest {
   }
 
   @Test
+  public void publicApiRejectsNullArguments() {
+    assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
+    AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(context).build());
+    assertThrows(NullPointerException.class, () -> plugin.initialize(null));
+    assertThrows(NullPointerException.class, () -> plugin.events(null));
+  }
+
+  @Test
   public void commandsRejectCallsFromWorkerThreads() throws Exception {
     PluginOptions options = PluginOptions.builder().setContext(context).build();
     AdsPlugin plugin = new AdsPlugin(options);
