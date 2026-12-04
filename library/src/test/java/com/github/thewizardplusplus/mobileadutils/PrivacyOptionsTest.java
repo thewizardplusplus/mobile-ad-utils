@@ -17,8 +17,7 @@ public final class PrivacyOptionsTest {
                 .setUserConsent(ConsentStatus.UNKNOWN)
                 .setAgeRestricted(false)
                 .build());
-    assertThrows(
-        IllegalArgumentException.class, () -> PrivacyOptions.builder().setUserConsent(null));
+    assertThrows(NullPointerException.class, () -> PrivacyOptions.builder().setUserConsent(null));
   }
 
   @Test

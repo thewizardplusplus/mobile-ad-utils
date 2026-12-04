@@ -23,25 +23,13 @@ public abstract class PrivacyOptions {
   @AutoValue.Builder
   public abstract static class Builder {
     /** Sets the consent status determined by the host. */
-    public final Builder setUserConsent(ConsentStatus consent) {
-      return userConsent(Arguments.required(consent, "userConsent"));
-    }
-
-    abstract Builder userConsent(ConsentStatus consent);
+    public abstract Builder setUserConsent(ConsentStatus consent);
 
     /** Sets whether the SDK should apply child-user restrictions. */
-    public final Builder setAgeRestricted(boolean restricted) {
-      return ageRestricted(restricted);
-    }
-
-    abstract Builder ageRestricted(boolean restricted);
+    public abstract Builder setAgeRestricted(boolean restricted);
 
     /** Sets whether the SDK may use location tracking. */
-    public final Builder setLocationTracking(boolean enabled) {
-      return locationTracking(enabled);
-    }
-
-    abstract Builder locationTracking(boolean enabled);
+    public abstract Builder setLocationTracking(boolean enabled);
 
     /** Builds a snapshot after all privacy settings have been supplied. */
     public abstract PrivacyOptions build();
