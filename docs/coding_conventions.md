@@ -20,6 +20,8 @@ Use `java.time.Instant` for timestamps throughout the plugin. An `Instant` ident
 
 Use Google AutoValue (`@AutoValue`) for data objects such as `Reward`, `BannerSize`, request and options snapshots, and concrete Rx events. Declare properties as abstract accessors such as `amount()` and `eventId()`. AutoValue generates their implementations and the value-based `equals()`, `hashCode()`, and `toString()` methods.
 
+Write a concrete method when it computes a value, combines property updates, converts or normalizes input, or enforces a domain constraint. In AutoValue classes and builders, leave concrete methods overridable unless an invariant requires `final`.
+
 Keep the common event contract on `AdEvent`. Annotate concrete types such as `RewardEarned`, and use `eventId()` to recognize the same event during replay.
 
 Snapshot mutable inputs when building a value. For example, store an immutable copy of the supplied targeting tags and copy SDK error or impression data before publishing an event. Options that select a live `ViewGroup` or `Scheduler` hold a reference to that object, whose state can still change.
@@ -28,9 +30,11 @@ Implement `AdsPlugin`, ad handles, and their lifecycle-aware factory methods dir
 
 ## Options builders
 
-Expose a parameterless `builder()` factory and chainable `set…` methods for both required and optional settings. `build()` validates that every required setting was supplied and throws `IllegalStateException` if any is missing. A successful build returns immutable options.
+Expose a parameterless `builder()` factory and declare the builder with `@AutoValue.Builder`. Declare each ordinary setter once as a public abstract, chainable method. AutoValue maps `setUserConsent(ConsentStatus consent)` to the `userConsent()` property.
 
-Declare the builder with `@AutoValue.Builder`. For an optional property such as `Optional<Scheduler> eventScheduler()`, expose a setter that accepts the present value (`setEventScheduler(Scheduler scheduler)`). AutoValue supplies `Optional.empty()` when the setter is omitted.
+Rely on generated setters to reject null for non-null properties and on `build()` to throw `IllegalStateException` for missing required settings. Add validation only for constraints that AutoValue cannot enforce.
+
+For an `Optional<T>` property, declare a setter that accepts `T`, such as `setEventScheduler(Scheduler scheduler)`. AutoValue wraps the supplied value and defaults the property to `Optional.empty()` when omitted. Accept `Optional<T>` when callers need to clear a previously supplied value explicitly.
 
 ## Testing
 
