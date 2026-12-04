@@ -16,6 +16,18 @@ Run `./gradlew :library:assembleDebug` to build
 The library supports Android 8.0 (API 26) and newer. Both
 `java.util.Optional` and `java.time.Instant` are available on these devices.
 
+## Linters
+
+From the repository root, run `./gradlew :library:lintAll --continue` to check
+Android Lint, Checkstyle, and Java formatting. The flag lets the other checks
+finish if one fails. Run `./gradlew :library:spotlessApply` to apply Java formatting.
+
+## Tests
+
+With the build prerequisites installed, run `./gradlew :library:testDebugUnitTest`
+from the repository root to run the plain JVM and Robolectric tests locally.
+Both suites run without an emulator.
+
 ## Documentation
 
 [API specifications and coding conventions](docs/README.md)
