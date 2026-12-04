@@ -18,7 +18,15 @@ public abstract class PluginOptions {
   /** Returns the application context used to initialize the SDK. */
   public abstract Context applicationContext();
 
-  abstract Optional<WeakReference<Activity>> hostActivity();
+  abstract Optional<WeakReference<Activity>> hostActivityReference();
+
+  /**
+   * Returns the activity supplied to the builder while its weak reference is live, or an empty
+   * value otherwise. The activity may be in any lifecycle state.
+   */
+  public Optional<Activity> hostActivity() {
+    return hostActivityReference().map(WeakReference::get);
+  }
 
   /** Returns the configured scheduler, if supplied. */
   public abstract Optional<Scheduler> eventScheduler();
@@ -29,7 +37,7 @@ public abstract class PluginOptions {
     /** Uses the application context and keeps only a weak reference to an activity host. */
     public Builder setContext(Context context) {
       setApplicationContext(context.getApplicationContext());
-      return setHostActivity(
+      return setHostActivityReference(
           context instanceof Activity activity
               ? Optional.of(new WeakReference<>(activity))
               : Optional.empty());
@@ -37,7 +45,7 @@ public abstract class PluginOptions {
 
     abstract Builder setApplicationContext(Context context);
 
-    abstract Builder setHostActivity(Optional<WeakReference<Activity>> host);
+    abstract Builder setHostActivityReference(Optional<WeakReference<Activity>> host);
 
     /** Selects the scheduler used by the default event stream. */
     public abstract Builder setEventScheduler(Scheduler scheduler);

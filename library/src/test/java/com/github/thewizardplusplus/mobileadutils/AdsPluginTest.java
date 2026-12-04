@@ -82,8 +82,16 @@ public final class AdsPluginTest {
     try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
       PluginOptions options = PluginOptions.builder().setContext(host.get()).build();
       assertSame(context, options.applicationContext());
-      assertSame(host.get(), options.hostActivity().get().get());
+      assertSame(host.get(), options.hostActivity().get());
+      options.hostActivityReference().get().clear();
+      assertFalse(options.hostActivity().isPresent());
     }
+  }
+
+  @Test
+  public void applicationContextHasNoHostActivity() {
+    PluginOptions options = PluginOptions.builder().setContext(context).build();
+    assertFalse(options.hostActivity().isPresent());
   }
 
   @Test
