@@ -154,14 +154,14 @@ Flowable<AdEvent> adEvents = rewarded.events();
 Disposable rewards = adEvents
     .ofType(RewardEarned.class)
     .subscribe(
-        event -> grantRewardOnce(event.eventId, event.reward),
+        event -> grantRewardOnce(event.eventId(), event.reward()),
         error -> logError(error)
     );
 
 Disposable impressions = plugin.events(dbScheduler)
     .ofType(AdImpression.class)
     .subscribe(
-        event -> saveImpressionOnce(event.eventId, event),
+        event -> saveImpressionOnce(event.eventId(), event),
         error -> logError(error)
     );
 
