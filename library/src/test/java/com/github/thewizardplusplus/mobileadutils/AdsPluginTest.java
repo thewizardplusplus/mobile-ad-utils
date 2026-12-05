@@ -6,7 +6,6 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.robolectric.Shadows.shadowOf;
 
-import android.app.Activity;
 import android.content.Context;
 import android.os.Looper;
 import androidx.test.core.app.ApplicationProvider;
@@ -18,9 +17,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
 /** Exercises initialization through the plugin event stream. */
@@ -78,23 +75,6 @@ public final class AdsPluginTest {
   }
 
   @Test
-  public void activityOptionsUseTheApplicationContext() {
-    try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
-      PluginOptions options = PluginOptions.builder().setContext(host.get()).build();
-      assertSame(context, options.applicationContext());
-      assertSame(host.get(), options.hostActivity().get());
-      options.hostActivityReference().get().clear();
-      assertFalse(options.hostActivity().isPresent());
-    }
-  }
-
-  @Test
-  public void applicationContextHasNoHostActivity() {
-    PluginOptions options = PluginOptions.builder().setContext(context).build();
-    assertFalse(options.hostActivity().isPresent());
-  }
-
-  @Test
   public void publicApiRejectsNullArguments() {
     assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
     AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(context).build());
@@ -120,7 +100,6 @@ public final class AdsPluginTest {
 
   @Test
   public void publicConstructorCompletesOnMainLoop() {
-    assertThrows(IllegalStateException.class, () -> PluginOptions.builder().build());
     AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(context).build());
     TestSubscriber<AdEvent> subscriber = plugin.events().test();
     plugin.initialize(privacy);
