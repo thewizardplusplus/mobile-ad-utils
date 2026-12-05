@@ -50,6 +50,16 @@ For an `Optional<T>` property, declare a setter that accepts `T`, such as `setEv
 - **Robolectric** (`src/test`). Choose this when the behavior is easiest to exercise through the public plugin API or depends on Android lifecycle, views, or the main looper. Supply the required context through `PluginOptions.builder().setContext(...)`. Use AndroidX Test's `ApplicationProvider` for an application context or `ActivityScenario` when the operation needs a resumed activity. Construct the plugin and invoke its commands on the Android main thread.
 - **Android instrumentation** (`src/androidTest`). Use AndroidX Test's `AndroidJUnitRunner` on an emulator for behavior that needs verification against the Android runtime. Use `ActivityScenario` to host the plugin and drive lifecycle transitions. Run the smoke test with the real Yandex Mobile Ads SDK and a test ad unit.
 
+### Testing builders
+
+Test each declared builder independently through its setters, `build()`, and the resulting value object's accessors.
+
+- Set every parameter, build the object, and assert every property, including computed properties.
+- If any parameters are optional, build a second object using only the required parameters. Assert every property again, including defaults and computed values.
+- Exercise each custom setter in one of these cases or in a dedicated test. Check the effect of its custom logic on the resulting object.
+- If any parameters are required, call `build()` on a fresh builder without invoking any setters and assert `IllegalStateException`.
+- For a builder with a reference parameter, pass `null` to one such setter and assert `NullPointerException`. First supply valid values for all other required parameters and omit the remaining optional parameters.
+
 ### Starting cases
 
 - **Interstitial with a fake SDK adapter.** Create and initialize the plugin. After observing `SdkInitialized` on the plugin stream, call `createInterstitial()` and subscribe to the returned handle's events. Call `load(request)` and observe `AdLoaded`, then call `show()` from a resumed activity and observe `AdShown`. Have the fake report dismissal and verify that the handle emits `AdDismissed`.
