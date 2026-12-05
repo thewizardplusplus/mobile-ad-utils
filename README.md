@@ -28,6 +28,12 @@ With the build prerequisites installed, run `./gradlew :library:testDebugUnitTes
 from the repository root to run the plain JVM and Robolectric tests locally.
 Both suites run without an emulator.
 
+To run instrumented tests locally, start a virtual device in Android Studio's
+Device Manager and wait for it to boot. The CI emulator uses the Android 15
+(API 35) Google APIs image. Once `adb devices` lists the emulator as `device`,
+run `./gradlew :library:connectedDebugAndroidTest` from the repository root.
+The first instrumented smoke test is planned in [step 3](TODO.md#3-initialize-the-real-sdk).
+
 ## Documentation
 
 [API specifications and coding conventions](docs/README.md)
