@@ -1,0 +1,79 @@
+package com.github.thewizardplusplus.mobileadutils;
+
+import android.os.Handler;
+import android.os.Looper;
+import androidx.annotation.NonNull;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Flowable;
+import io.reactivex.rxjava3.core.Scheduler;
+import io.reactivex.rxjava3.processors.FlowableProcessor;
+import io.reactivex.rxjava3.processors.ReplayProcessor;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Owns SDK initialization and the replay history for one plugin instance. */
+public final class AdsPlugin {
+  private final PluginOptions options;
+  private final SdkAdapter sdk;
+  private final Scheduler scheduler;
+  private final FlowableProcessor<AdEvent> source =
+      ReplayProcessor.<AdEvent>create().toSerialized();
+  private Optional<PrivacyOptions> privacy = Optional.empty();
+
+  /** Creates an uninitialized plugin on the Android main thread. */
+  public AdsPlugin(@NonNull PluginOptions options) {
+    // Simulate SDK completion on the next main-loop turn until the real adapter is integrated.
+    this(
+        options,
+        (context, settings, callback) -> new Handler(Looper.getMainLooper()).post(callback));
+  }
+
+  AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
+    requireMainThread();
+    this.options = Objects.requireNonNull(options, "options");
+    this.sdk = Objects.requireNonNull(sdk, "sdk");
+    scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
+  }
+
+  /** Starts initialization once, accepting subsequent calls with identical privacy settings. */
+  public void initialize(@NonNull PrivacyOptions settings) {
+    requireMainThread();
+    Objects.requireNonNull(settings, "settings");
+    if (privacy.isPresent()) {
+      if (!privacy.get().equals(settings)) {
+        throw new IllegalStateException(
+            "Initialization already requested with different privacy settings");
+      }
+      return;
+    }
+    privacy = Optional.of(settings);
+    AtomicBoolean completed = new AtomicBoolean();
+    sdk.initialize(
+        options.applicationContext(),
+        settings,
+        () -> {
+          if (completed.compareAndSet(false, true)) {
+            source.onNext(SdkInitialized.create());
+          }
+        });
+  }
+
+  /** Returns retained and future events on the configured scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events() {
+    return events(scheduler);
+  }
+
+  /** Returns retained and future events on the specified delivery scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
+    return source.hide().observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
+  }
+
+  private static void requireMainThread() {
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      throw new IllegalStateException("Plugin commands require the Android main thread");
+    }
+  }
+}

@@ -15,7 +15,8 @@ The builder accepts an optional `setEventScheduler(Scheduler scheduler)` and ret
 - `void initialize(PrivacyOptions options)`
   - Applies privacy settings before initializing the SDK.
   - Completes asynchronously through `SdkInitialized`.
-  - Repeated calls must not restart initialization.
+  - Keep one plugin instance for the application lifetime and reuse it across Activity recreation. Initialization state and event history belong to that instance.
+  - The first call fixes the privacy settings for that instance. While initialization is pending or after it completes, an equal settings snapshot is a no-op. Different settings throw `IllegalStateException` synchronously and produce no event.
   - Automatic SDK initialization must be disabled when using this explicit initialization flow.
 
 ### Privacy Options
@@ -62,6 +63,7 @@ The builder accepts an optional `setEventScheduler(Scheduler scheduler)` and ret
 - Errors preserve available SDK details and distinguish SDK failures from plugin errors.
 - Impression data contains advertising and revenue information, not a user profile.
 - Construct the plugin and call initialization, factories, and handle commands (`load`, `show`, `setVisible`, `destroy`) on the Android main thread. Calling one from another thread throws `IllegalStateException` synchronously. Applications can obtain event streams, subscribe, and dispose from any thread. The Rx scheduler controls event delivery.
-- Reject invalid arguments synchronously with `IllegalArgumentException` and invalid operation order with `IllegalStateException`. For example, a disallowed targeting location is an argument error, and showing before loading is a state error. A rejected command produces no operation event.
+- Passing null for a required reference throws `NullPointerException`. Building options with a missing required property throws `IllegalStateException`.
+- Reject invalid non-null command arguments synchronously with `IllegalArgumentException` and invalid operation order with `IllegalStateException`. For example, a disallowed targeting location is an argument error, and showing before loading is a state error. A rejected command produces no operation event.
 - Report a failure of an accepted operation as an Rx event. For example, showing a loaded fullscreen ad without a resumed Activity produces `AdShowFailed`.
 - The plugin does not automatically retry failed requests or show loaded ads.
