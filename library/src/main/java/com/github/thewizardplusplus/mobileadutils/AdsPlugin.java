@@ -1,11 +1,10 @@
 package com.github.thewizardplusplus.mobileadutils;
 
-import static com.github.thewizardplusplus.mobileadutils.common.utils.ThreadUtils.requireMainThread;
-
 import android.os.Handler;
 import android.os.Looper;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Flowable;
@@ -36,7 +35,7 @@ public final class AdsPlugin {
 
   @MainThread
   AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
-    requireMainThread();
+    ThreadUtils.requireMainThread("AdsPlugin()");
     this.options = Objects.requireNonNull(options, "options");
     this.sdk = Objects.requireNonNull(sdk, "sdk");
     scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
@@ -45,7 +44,7 @@ public final class AdsPlugin {
   /** Starts initialization once, accepting subsequent calls with identical privacy settings. */
   @MainThread
   public void initialize(@NonNull PrivacyOptions settings) {
-    requireMainThread();
+    ThreadUtils.requireMainThread("AdsPlugin.initialize()");
     Objects.requireNonNull(settings, "settings");
     if (privacy.isPresent()) {
       if (!privacy.get().equals(settings)) {

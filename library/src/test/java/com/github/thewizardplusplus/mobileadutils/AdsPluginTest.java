@@ -90,8 +90,14 @@ public final class AdsPluginTest {
     FutureTask<Void> worker =
         new FutureTask<>(
             () -> {
-              assertThrows(IllegalStateException.class, () -> new AdsPlugin(options));
-              assertThrows(IllegalStateException.class, () -> plugin.initialize(privacy));
+              assertEquals(
+                  "AdsPlugin() must be called on the Android main thread",
+                  assertThrows(IllegalStateException.class, () -> new AdsPlugin(options))
+                      .getMessage());
+              assertEquals(
+                  "AdsPlugin.initialize() must be called on the Android main thread",
+                  assertThrows(IllegalStateException.class, () -> plugin.initialize(privacy))
+                      .getMessage());
               plugin.events(Schedulers.trampoline()).test().assertNoValues().cancel();
               return null;
             });
