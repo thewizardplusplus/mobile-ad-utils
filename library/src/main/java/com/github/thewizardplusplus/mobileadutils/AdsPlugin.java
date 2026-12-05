@@ -1,7 +1,10 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import static com.github.thewizardplusplus.mobileadutils.common.utils.ThreadUtils.requireMainThread;
+
 import android.os.Handler;
 import android.os.Looper;
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -23,6 +26,7 @@ public final class AdsPlugin {
   private Optional<PrivacyOptions> privacy = Optional.empty();
 
   /** Creates an uninitialized plugin on the Android main thread. */
+  @MainThread
   public AdsPlugin(@NonNull PluginOptions options) {
     // Simulate SDK completion on the next main-loop turn until the real adapter is integrated.
     this(
@@ -30,6 +34,7 @@ public final class AdsPlugin {
         (context, settings, callback) -> new Handler(Looper.getMainLooper()).post(callback));
   }
 
+  @MainThread
   AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
     requireMainThread();
     this.options = Objects.requireNonNull(options, "options");
@@ -38,6 +43,7 @@ public final class AdsPlugin {
   }
 
   /** Starts initialization once, accepting subsequent calls with identical privacy settings. */
+  @MainThread
   public void initialize(@NonNull PrivacyOptions settings) {
     requireMainThread();
     Objects.requireNonNull(settings, "settings");
@@ -70,11 +76,5 @@ public final class AdsPlugin {
   @NonNull
   public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
     return source.hide().observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
-  }
-
-  private static void requireMainThread() {
-    if (Looper.myLooper() != Looper.getMainLooper()) {
-      throw new IllegalStateException("Plugin commands require the Android main thread");
-    }
   }
 }
