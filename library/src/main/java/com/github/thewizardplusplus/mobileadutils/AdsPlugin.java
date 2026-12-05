@@ -3,6 +3,7 @@ package com.github.thewizardplusplus.mobileadutils;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.annotation.NonNull;
+import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
