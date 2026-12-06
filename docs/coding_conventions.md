@@ -44,6 +44,8 @@ For an `Optional<T>` property, declare a setter that accepts `T`, such as `setEv
 
 ## Testing
 
+Give each test one observable scenario and name it for the condition and expected outcome. Use several assertions when they describe that same outcome, such as the fields of one event. Give rejected calls and successful calls separate tests. Group related scenarios with nested test classes when that improves navigation. Use named parameterized cases when the same setup and assertions apply to several inputs.
+
 ### Choosing a test environment
 
 - **Plain JVM** (`src/test`). Use JUnit when the behavior can be exercised through existing Java code without constructing `AdsPlugin` or using the Android framework. For event logic, use real RxJava streams and a `TestSubscriber`. A fake ad SDK adapter can deliver callbacks in the order the test needs.
