@@ -12,7 +12,7 @@ Add the Gradle Wrapper, the `:library` module, and a minimal manifest. Select co
 
 ## 2. Publish the first event through the public API
 
-**Status:** Pull request CI is configured. The public API and its tests are pending.
+**Status:** Complete. Robolectric verified that initialization publishes one `SdkInitialized` event and that a late subscriber receives the same event ID. Pull request CI runs the JVM and Robolectric tests.
 
 Implement `PluginOptions`, `AdsPlugin`, and `initialize()` using AutoValue, RxJava, and a fake SDK adapter that controls when initialization completes. Define the plugin lifetime and the behavior of repeated initialization with different privacy options. Update the RxJava usage example to use the AutoValue accessors `eventId()` and `reward()`. Configure CI to run plain JVM and Robolectric tests on each pull request.
 
@@ -44,7 +44,7 @@ After this milestone, review clicks, impressions, error details, targeting, and 
 
 Reuse `FullscreenHandle` for `createRewarded()` and map the SDK reward callback to `RewardEarned`.
 
-**Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Repeated reward callbacks publish at most one event per handle, and replay preserves its `eventId()`.
+**Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Verify one `RewardEarned` per rewarded handle and one `UnexpectedSdkCallback` for each duplicate reward callback. Replay preserves all event IDs.
 
 ## 7. Create and place a sticky banner
 
