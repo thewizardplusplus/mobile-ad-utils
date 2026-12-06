@@ -14,7 +14,7 @@ The builder accepts an optional `setEventScheduler(Scheduler scheduler)` and ret
 
 - `void initialize(PrivacyOptions options)`
   - Applies privacy settings before initializing the SDK.
-  - Completes asynchronously through `SdkInitialized`.
+  - Completes asynchronously through one `SdkInitialized`. Each additional `onInitialized` callback emits `UnexpectedSdkCallback`. Initialization remains complete.
   - Keep one plugin instance for the application lifetime and reuse it across Activity recreation. Initialization state and event history belong to that instance.
   - The first call fixes the privacy settings for that instance. While initialization is pending or after it completes, an equal settings snapshot is a no-op. Different settings throw `IllegalStateException` synchronously and produce no event.
   - Automatic SDK initialization must be disabled when using this explicit initialization flow.

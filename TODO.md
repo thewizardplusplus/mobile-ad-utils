@@ -44,7 +44,7 @@ After this milestone, review clicks, impressions, error details, targeting, and 
 
 Reuse `FullscreenHandle` for `createRewarded()` and map the SDK reward callback to `RewardEarned`.
 
-**Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Repeated reward callbacks publish at most one event per handle, and replay preserves its `eventId()`.
+**Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Verify one `RewardEarned` per rewarded handle and one `UnexpectedSdkCallback` for each duplicate reward callback. Replay preserves all event IDs.
 
 ## 7. Create and place a sticky banner
 

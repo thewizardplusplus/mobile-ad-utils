@@ -74,7 +74,7 @@ A `FullscreenHandle` for either format exposes the following operations.
 - `RewardEarned`
   - The SDK confirmed reward eligibility.
   - The application grants the reward.
-  - The plugin forwards this event at most once per handle.
+  - The plugin publishes this event at most once per handle. Each duplicate reward callback for a live handle emits `UnexpectedSdkCallback` with that handle’s ID.
   - Only `RewardEarned` confirms reward eligibility.
 
 ### Application Responsibility
