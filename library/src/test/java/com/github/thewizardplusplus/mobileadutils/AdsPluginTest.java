@@ -9,6 +9,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.content.Context;
 import android.os.Looper;
+import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
@@ -21,139 +22,262 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
+import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
-/** Exercises initialization through the plugin event stream. */
-@RunWith(RobolectricTestRunner.class)
-@Config(sdk = 36)
+/** Tests the public plugin API by contract. */
+@RunWith(Enclosed.class)
 public final class AdsPluginTest {
-  private final Context context = ApplicationProvider.getApplicationContext();
-  private final PrivacyOptions privacy =
-      PrivacyOptions.builder()
-          .setUserConsent(ConsentStatus.GRANTED)
-          .setAgeRestricted(false)
-          .setLocationTracking(false)
-          .build();
+  private static final PrivacyOptions GRANTED = privacy(ConsentStatus.GRANTED);
+  private static final PrivacyOptions DENIED = privacy(ConsentStatus.DENIED);
 
-  @Test
-  public void callbackPublishesOnceAndReplaysOnEachSelectedScheduler() {
-    TestScheduler scheduler = new TestScheduler();
-    PluginOptions options =
-        PluginOptions.builder().setContext(context).setEventScheduler(scheduler).build();
-    List<Runnable> callbacks = new ArrayList<>();
-    AdsPlugin plugin =
-        new AdsPlugin(
-            options,
-            (sdkContext, settings, callback) -> {
-              assertSame(context, sdkContext);
-              assertEquals(privacy, settings);
-              callbacks.add(callback);
-            });
-    PrivacyOptions different =
-        PrivacyOptions.builder()
-            .setUserConsent(ConsentStatus.DENIED)
-            .setAgeRestricted(false)
-            .setLocationTracking(false)
-            .build();
-    final TestSubscriber<AdEvent> early = plugin.events().test();
-    plugin.initialize(privacy);
-    plugin.initialize(privacy);
-    assertThrows(IllegalStateException.class, () -> plugin.initialize(different));
-    scheduler.triggerActions();
-    early.assertNoValues();
-    assertEquals(1, callbacks.size());
-    callbacks.get(0).run();
-    callbacks.get(0).run();
-    plugin.initialize(privacy);
-    assertThrows(IllegalStateException.class, () -> plugin.initialize(different));
-    assertEquals(1, callbacks.size());
-    early.assertNoValues();
-    TestSubscriber<AdEvent> late = plugin.events(Schedulers.trampoline()).test();
-    late.assertValueCount(2)
-        .assertNoErrors()
-        .assertNotComplete()
-        .assertValueAt(0, SdkInitialized.class::isInstance)
-        .assertValueAt(1, UnexpectedSdkCallback.class::isInstance);
-    UnexpectedSdkCallback diagnostic = (UnexpectedSdkCallback) late.values().get(1);
-    assertEquals("onInitialized", diagnostic.callbackName());
-    assertFalse(diagnostic.adInstanceId().isPresent());
-    assertFalse(diagnostic.operationId().isPresent());
-    assertFalse(late.values().get(0).adInstanceId().isPresent());
-    assertNotEquals(late.values().get(0).eventId(), diagnostic.eventId());
-    scheduler.triggerActions();
-    early.assertValues(late.values().get(0), diagnostic).assertNoErrors().assertNotComplete();
+  private static PrivacyOptions privacy(ConsentStatus consent) {
+    return PrivacyOptions.builder()
+        .setUserConsent(consent)
+        .setAgeRestricted(false)
+        .setLocationTracking(false)
+        .build();
   }
 
-  @Test
-  public void concurrentCallbacksPublishSuccessBeforeTheDiagnostic() throws Exception {
-    PluginOptions options = PluginOptions.builder().setContext(context).build();
-    List<Runnable> callbacks = new ArrayList<>();
-    AdsPlugin plugin =
-        new AdsPlugin(options, (sdkContext, settings, callback) -> callbacks.add(callback));
-    plugin.initialize(privacy);
-    Runnable callback = callbacks.get(0);
-    CyclicBarrier start = new CyclicBarrier(2);
-    FutureTask<Void> worker =
-        new FutureTask<>(
-            () -> {
-              start.await(5, TimeUnit.SECONDS);
-              callback.run();
-              return null;
-            });
-    new Thread(worker).start();
-    start.await(5, TimeUnit.SECONDS);
-    callback.run();
-    worker.get(5, TimeUnit.SECONDS);
-    plugin
-        .events(Schedulers.trampoline())
-        .test()
-        .assertValueCount(2)
-        .assertValueAt(0, SdkInitialized.class::isInstance)
-        .assertValueAt(1, UnexpectedSdkCallback.class::isInstance)
-        .assertNoErrors()
-        .assertNotComplete();
+  private static PluginOptions.Builder options() {
+    return PluginOptions.builder().setContext(ApplicationProvider.getApplicationContext());
   }
 
-  @Test
-  public void publicApiRejectsNullArguments() {
-    assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
-    AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(context).build());
-    assertThrows(NullPointerException.class, () -> plugin.initialize(null));
-    assertThrows(NullPointerException.class, () -> plugin.events(null));
+  private static final class RecordingSdk implements SdkAdapter {
+    private record Call(Context context, PrivacyOptions settings, Runnable onInitialized) {}
+
+    private final List<Call> calls = new ArrayList<>();
+
+    @Override
+    public void initialize(
+        @NonNull Context context,
+        @NonNull PrivacyOptions privacy,
+        @NonNull Runnable onInitialized) {
+      calls.add(new Call(context, privacy, onInitialized));
+    }
+
+    void completeInitialization() {
+      calls.get(0).onInitialized().run();
+    }
   }
 
-  @Test
-  public void commandsRejectCallsFromWorkerThreads() throws Exception {
-    PluginOptions options = PluginOptions.builder().setContext(context).build();
-    AdsPlugin plugin = new AdsPlugin(options);
-    FutureTask<Void> worker =
-        new FutureTask<>(
-            () -> {
+  /** Initialization arguments and repeat calls. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class Initialization {
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final AdsPlugin plugin = new AdsPlugin(options().build(), sdk);
+
+    @Test
+    public void initializePassesApplicationContextToSdk() {
+      plugin.initialize(GRANTED);
+      assertSame(ApplicationProvider.getApplicationContext(), sdk.calls.get(0).context());
+    }
+
+    @Test
+    public void initializePassesRequestedPrivacySettingsToSdk() {
+      plugin.initialize(DENIED);
+      assertEquals(DENIED, sdk.calls.get(0).settings());
+    }
+
+    @Test
+    public void equalSettingsWhilePendingDoNotRestartSdk() {
+      plugin.initialize(GRANTED);
+      plugin.initialize(privacy(ConsentStatus.GRANTED));
+      assertEquals(1, sdk.calls.size());
+    }
+
+    @Test
+    public void equalSettingsAfterCompletionDoNotRestartSdk() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      plugin.initialize(privacy(ConsentStatus.GRANTED));
+      assertEquals(1, sdk.calls.size());
+    }
+
+    @Test
+    public void changedSettingsWhilePendingAreRejected() {
+      plugin.initialize(GRANTED);
+      assertThrows(IllegalStateException.class, () -> plugin.initialize(DENIED));
+    }
+
+    @Test
+    public void changedSettingsAfterCompletionAreRejected() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      assertThrows(IllegalStateException.class, () -> plugin.initialize(DENIED));
+    }
+  }
+
+  /** Event publication, scheduling, and replay. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class Events {
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final TestScheduler scheduler = new TestScheduler();
+    private final AdsPlugin plugin =
+        new AdsPlugin(options().setEventScheduler(scheduler).build(), sdk);
+
+    private TestSubscriber<AdEvent> subscribeImmediately() {
+      return plugin.events(Schedulers.trampoline()).test();
+    }
+
+    @Test
+    public void pendingInitializationPublishesNoEvents() {
+      TestSubscriber<AdEvent> subscriber = subscribeImmediately();
+      plugin.initialize(GRANTED);
+      subscriber.assertEmpty();
+    }
+
+    @Test
+    public void firstCallbackPublishesOneSdkWideInitializationEvent() {
+      TestSubscriber<AdEvent> subscriber = subscribeImmediately();
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      subscriber.assertValue(SdkInitialized.class::isInstance);
+      assertFalse(subscriber.values().get(0).adInstanceId().isPresent());
+    }
+
+    @Test
+    public void duplicateCallbackPublishesAnSdkWideDiagnostic() {
+      final TestSubscriber<AdEvent> subscriber = subscribeImmediately();
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      sdk.completeInitialization();
+
+      subscriber
+          .assertValueCount(2)
+          .assertValueAt(1, UnexpectedSdkCallback.class::isInstance)
+          .assertNoErrors()
+          .assertNotComplete();
+      UnexpectedSdkCallback diagnostic = (UnexpectedSdkCallback) subscriber.values().get(1);
+      assertEquals("onInitialized", diagnostic.callbackName());
+      assertFalse(diagnostic.adInstanceId().isPresent());
+      assertFalse(diagnostic.operationId().isPresent());
+      assertNotEquals(subscriber.values().get(0).eventId(), diagnostic.eventId());
+    }
+
+    @Test
+    public void lateSubscriberReplaysOriginalEventsInPublicationOrder() {
+      final TestSubscriber<AdEvent> early = subscribeImmediately();
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      sdk.completeInitialization();
+      early.assertValueCount(2);
+      subscribeImmediately().assertValues(early.values().get(0), early.values().get(1));
+    }
+
+    @Test
+    public void defaultSubscriptionDeliversOnConfiguredScheduler() {
+      TestSubscriber<AdEvent> subscriber = plugin.events().test();
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      subscriber.assertNoValues();
+      scheduler.triggerActions();
+      subscriber.assertValue(SdkInitialized.class::isInstance);
+    }
+
+    @Test
+    public void explicitSchedulerDeliversWithoutAdvancingDefaultScheduler() {
+      TestScheduler explicit = new TestScheduler();
+      TestSubscriber<AdEvent> subscriber = plugin.events(explicit).test();
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      subscriber.assertNoValues();
+      explicit.triggerActions();
+      subscriber.assertValue(SdkInitialized.class::isInstance);
+    }
+
+    @Test
+    public void concurrentCallbacksPublishSuccessBeforeTheDiagnostic() throws Exception {
+      plugin.initialize(GRANTED);
+      CyclicBarrier start = new CyclicBarrier(2);
+      FutureTask<Void> worker =
+          new FutureTask<>(
+              () -> {
+                start.await(5, TimeUnit.SECONDS);
+                sdk.completeInitialization();
+                return null;
+              });
+      new Thread(worker).start();
+      start.await(5, TimeUnit.SECONDS);
+      sdk.completeInitialization();
+      worker.get(5, TimeUnit.SECONDS);
+      subscribeImmediately()
+          .assertValueCount(2)
+          .assertValueAt(0, SdkInitialized.class::isInstance)
+          .assertValueAt(1, UnexpectedSdkCallback.class::isInstance)
+          .assertNoErrors()
+          .assertNotComplete();
+    }
+
+    @Test
+    public void publicConstructorCompletesInitializationOnMainLoop() {
+      AdsPlugin defaultPlugin = new AdsPlugin(options().build());
+      TestSubscriber<AdEvent> subscriber = defaultPlugin.events().test();
+      defaultPlugin.initialize(GRANTED);
+      subscriber.assertNoValues();
+      shadowOf(Looper.getMainLooper()).idle();
+      subscriber.assertValue(SdkInitialized.class::isInstance);
+    }
+  }
+
+  /** Required arguments and thread constraints. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class Preconditions {
+    private final PluginOptions options = options().build();
+
+    @Test
+    public void constructorRejectsNullOptions() {
+      assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
+    }
+
+    @Test
+    public void initializeRejectsNullPrivacySettings() {
+      AdsPlugin plugin = new AdsPlugin(options);
+      assertThrows(NullPointerException.class, () -> plugin.initialize(null));
+    }
+
+    @Test
+    public void eventsRejectsNullScheduler() {
+      AdsPlugin plugin = new AdsPlugin(options);
+      assertThrows(NullPointerException.class, () -> plugin.events(null));
+    }
+
+    @Test
+    public void constructorRejectsWorkerThread() throws Exception {
+      runOnWorker(
+          () ->
               assertEquals(
                   "AdsPlugin() must be called on the Android main thread",
                   assertThrows(IllegalStateException.class, () -> new AdsPlugin(options))
-                      .getMessage());
+                      .getMessage()));
+    }
+
+    @Test
+    public void initializeRejectsWorkerThread() throws Exception {
+      AdsPlugin plugin = new AdsPlugin(options);
+      runOnWorker(
+          () ->
               assertEquals(
                   "AdsPlugin.initialize() must be called on the Android main thread",
-                  assertThrows(IllegalStateException.class, () -> plugin.initialize(privacy))
-                      .getMessage());
-              plugin.events(Schedulers.trampoline()).test().assertNoValues().cancel();
-              return null;
-            });
-    new Thread(worker).start();
-    worker.get();
-  }
+                  assertThrows(IllegalStateException.class, () -> plugin.initialize(GRANTED))
+                      .getMessage()));
+    }
 
-  @Test
-  public void publicConstructorCompletesOnMainLoop() {
-    AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(context).build());
-    TestSubscriber<AdEvent> subscriber = plugin.events().test();
-    plugin.initialize(privacy);
-    subscriber.assertNoValues();
-    shadowOf(Looper.getMainLooper()).idle();
-    subscriber.assertValue(SdkInitialized.class::isInstance);
-    plugin.events(Schedulers.trampoline()).test().assertValue(subscriber.values().get(0));
+    @Test
+    public void workerThreadCanSubscribeToEvents() throws Exception {
+      AdsPlugin plugin = new AdsPlugin(options);
+      runOnWorker(() -> plugin.events(Schedulers.trampoline()).test().assertEmpty().cancel());
+    }
+
+    private static void runOnWorker(Runnable action) throws Exception {
+      FutureTask<Void> task = new FutureTask<>(action, null);
+      new Thread(task).start();
+      task.get(5, TimeUnit.SECONDS);
+    }
   }
 }
