@@ -6,6 +6,7 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
+import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
@@ -13,7 +14,6 @@ import io.reactivex.rxjava3.processors.FlowableProcessor;
 import io.reactivex.rxjava3.processors.ReplayProcessor;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Owns SDK initialization and the replay history for one plugin instance. */
 public final class AdsPlugin {
@@ -54,12 +54,21 @@ public final class AdsPlugin {
       return;
     }
     privacy = Optional.of(settings);
-    AtomicBoolean completed = new AtomicBoolean();
     sdk.initialize(
         options.applicationContext(),
         settings,
-        () -> {
-          if (completed.compareAndSet(false, true)) {
+        new Runnable() {
+          private boolean completed;
+
+          @Override
+          public synchronized void run() {
+            if (completed) {
+              source.onNext(
+                  UnexpectedSdkCallback.create(
+                      "onInitialized", Optional.empty(), Optional.empty()));
+              return;
+            }
+            completed = true;
             source.onNext(SdkInitialized.create());
           }
         });

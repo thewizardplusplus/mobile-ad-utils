@@ -2,6 +2,7 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.robolectric.Shadows.shadowOf;
@@ -10,12 +11,15 @@ import android.content.Context;
 import android.os.Looper;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
+import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -66,13 +70,50 @@ public final class AdsPluginTest {
     assertThrows(IllegalStateException.class, () -> plugin.initialize(different));
     assertEquals(1, callbacks.size());
     early.assertNoValues();
-    TestSubscriber<SdkInitialized> late =
-        plugin.events(Schedulers.trampoline()).ofType(SdkInitialized.class).test();
-    late.assertValueCount(1).assertNoErrors().assertNotComplete();
-    scheduler.triggerActions();
-    early.assertValueCount(1).assertNoErrors().assertNotComplete();
-    assertEquals(early.values().get(0).eventId(), late.values().get(0).eventId());
+    TestSubscriber<AdEvent> late = plugin.events(Schedulers.trampoline()).test();
+    late.assertValueCount(2)
+        .assertNoErrors()
+        .assertNotComplete()
+        .assertValueAt(0, SdkInitialized.class::isInstance)
+        .assertValueAt(1, UnexpectedSdkCallback.class::isInstance);
+    UnexpectedSdkCallback diagnostic = (UnexpectedSdkCallback) late.values().get(1);
+    assertEquals("onInitialized", diagnostic.callbackName());
+    assertFalse(diagnostic.adInstanceId().isPresent());
+    assertFalse(diagnostic.operationId().isPresent());
     assertFalse(late.values().get(0).adInstanceId().isPresent());
+    assertNotEquals(late.values().get(0).eventId(), diagnostic.eventId());
+    scheduler.triggerActions();
+    early.assertValues(late.values().get(0), diagnostic).assertNoErrors().assertNotComplete();
+  }
+
+  @Test
+  public void concurrentCallbacksPublishSuccessBeforeTheDiagnostic() throws Exception {
+    PluginOptions options = PluginOptions.builder().setContext(context).build();
+    List<Runnable> callbacks = new ArrayList<>();
+    AdsPlugin plugin =
+        new AdsPlugin(options, (sdkContext, settings, callback) -> callbacks.add(callback));
+    plugin.initialize(privacy);
+    Runnable callback = callbacks.get(0);
+    CyclicBarrier start = new CyclicBarrier(2);
+    FutureTask<Void> worker =
+        new FutureTask<>(
+            () -> {
+              start.await(5, TimeUnit.SECONDS);
+              callback.run();
+              return null;
+            });
+    new Thread(worker).start();
+    start.await(5, TimeUnit.SECONDS);
+    callback.run();
+    worker.get(5, TimeUnit.SECONDS);
+    plugin
+        .events(Schedulers.trampoline())
+        .test()
+        .assertValueCount(2)
+        .assertValueAt(0, SdkInitialized.class::isInstance)
+        .assertValueAt(1, UnexpectedSdkCallback.class::isInstance)
+        .assertNoErrors()
+        .assertNotComplete();
   }
 
   @Test
