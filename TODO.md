@@ -20,7 +20,7 @@ Implement `PluginOptions`, `AdsPlugin`, and `initialize()` using AutoValue, RxJa
 
 ## 3. Initialize the real SDK
 
-**Status:** The real SDK adapter and manual emulator smoke test are implemented. Emulator verification is pending.
+**Status:** Complete. The emulator smoke test observed `SdkInitialized` after the real Yandex SDK callback.
 
 Connect the Yandex SDK adapter, disable automatic initialization, and apply privacy settings before initializing the SDK. Add a manually triggered emulator smoke test.
 
@@ -28,7 +28,7 @@ Connect the Yandex SDK adapter, disable automatic initialization, and apply priv
 
 ## 4. Load an interstitial
 
-**Status:** Loading, per-handle events, fake-adapter tests, and the emulator test are implemented. Runtime verification is pending.
+**Status:** Complete. Robolectric verified successful loading, per-handle replay, and retry after failure. The emulator smoke test loaded a Yandex test interstitial and observed `AdLoaded` on its handle.
 
 Implement `createInterstitial()`, `AdRequest`, and `load()`. Expose load events on the plugin stream and filter each handle's stream by its ID.
 
