@@ -147,7 +147,7 @@ public final class AdsPluginTest {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
       FullscreenHandle handle = plugin.createInterstitial();
-      FullscreenHandle other = plugin.createInterstitial();
+      final FullscreenHandle other = plugin.createInterstitial();
       handle.load(request);
       sdk.loads.get(0).loaded();
       AdEvent loaded =
