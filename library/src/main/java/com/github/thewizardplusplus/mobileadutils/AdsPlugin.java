@@ -1,7 +1,5 @@
 package com.github.thewizardplusplus.mobileadutils;
 
-import android.os.Handler;
-import android.os.Looper;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
@@ -27,10 +25,7 @@ public final class AdsPlugin {
   /** Creates an uninitialized plugin on the Android main thread. */
   @MainThread
   public AdsPlugin(@NonNull PluginOptions options) {
-    // Simulate SDK completion on the next main-loop turn until the real adapter is integrated.
-    this(
-        options,
-        (context, settings, callback) -> new Handler(Looper.getMainLooper()).post(callback));
+    this(options, new YandexSdkAdapter());
   }
 
   @MainThread

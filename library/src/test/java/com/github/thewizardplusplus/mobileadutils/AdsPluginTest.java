@@ -5,11 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
-import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
@@ -218,16 +216,6 @@ public final class AdsPluginTest {
           .assertValueAt(1, UnexpectedSdkCallback.class::isInstance)
           .assertNoErrors()
           .assertNotComplete();
-    }
-
-    @Test
-    public void publicConstructorCompletesInitializationOnMainLoop() {
-      AdsPlugin defaultPlugin = new AdsPlugin(options().build());
-      TestSubscriber<AdEvent> subscriber = defaultPlugin.events().test();
-      defaultPlugin.initialize(GRANTED);
-      subscriber.assertNoValues();
-      shadowOf(Looper.getMainLooper()).idle();
-      subscriber.assertValue(SdkInitialized.class::isInstance);
     }
   }
 

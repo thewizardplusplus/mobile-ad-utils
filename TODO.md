@@ -20,7 +20,7 @@ Implement `PluginOptions`, `AdsPlugin`, and `initialize()` using AutoValue, RxJa
 
 ## 3. Initialize the real SDK
 
-**Status:** The manual emulator workflow is configured. SDK integration and the smoke test are pending.
+**Status:** The real SDK adapter and manual emulator smoke test are implemented. Emulator verification is pending.
 
 Connect the Yandex SDK adapter, disable automatic initialization, and apply privacy settings before initializing the SDK. Add a manually triggered emulator smoke test.
 
