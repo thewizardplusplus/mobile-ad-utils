@@ -28,6 +28,8 @@ Connect the Yandex SDK adapter, disable automatic initialization, and apply priv
 
 ## 4. Load an interstitial
 
+**Status:** Loading, per-handle events, fake-adapter tests, and the emulator test are implemented. Runtime verification is pending.
+
 Implement `createInterstitial()`, `AdRequest`, and `load()`. Expose load events on the plugin stream and filter each handle's stream by its ID.
 
 **Verify:** Use the fake adapter to exercise a successful load and a failed load followed by a successful retry. In the emulator smoke test, load a Yandex test interstitial and observe `AdLoaded` on its handle.

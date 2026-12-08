@@ -20,6 +20,7 @@ public final class AdsPlugin {
   private final Scheduler scheduler;
   private final FlowableProcessor<AdEvent> source =
       ReplayProcessor.<AdEvent>create().toSerialized();
+  private volatile boolean initialized;
   private Optional<PrivacyOptions> privacy = Optional.empty();
 
   /** Creates an uninitialized plugin on the Android main thread. */
@@ -64,9 +65,25 @@ public final class AdsPlugin {
               return;
             }
             completed = true;
+            initialized = true;
             source.onNext(SdkInitialized.create());
           }
         });
+  }
+
+  /** Creates an interstitial after SDK initialization completes. */
+  @NonNull
+  @MainThread
+  public FullscreenHandle createInterstitial() {
+    ThreadUtils.requireMainThread("AdsPlugin.createInterstitial()");
+    if (!initialized) {
+      throw new IllegalStateException("SDK initialization is incomplete");
+    }
+    return new FullscreenHandle(
+        source,
+        scheduler,
+        sdk.createInterstitial(options.applicationContext()),
+        privacy.get().locationTracking());
   }
 
   /** Returns retained and future events on the configured scheduler. */

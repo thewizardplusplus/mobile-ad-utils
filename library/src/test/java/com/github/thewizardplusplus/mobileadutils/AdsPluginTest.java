@@ -10,6 +10,8 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
+import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
+import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.schedulers.Schedulers;
@@ -17,6 +19,7 @@ import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +60,14 @@ public final class AdsPluginTest {
         @NonNull PrivacyOptions privacy,
         @NonNull Runnable onInitialized) {
       calls.add(new Call(context, privacy, onInitialized));
+    }
+
+    private final List<LoadCallback> loads = new ArrayList<>();
+
+    @Override
+    @NonNull
+    public Interstitial createInterstitial(@NonNull Context context) {
+      return (request, callback) -> loads.add(callback);
     }
 
     void completeInitialization() {
@@ -113,6 +124,54 @@ public final class AdsPluginTest {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
       assertThrows(IllegalStateException.class, () -> plugin.initialize(DENIED));
+    }
+  }
+
+  /** Interstitial loading and handle-scoped replay. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class InterstitialLoading {
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final AdsPlugin plugin =
+        new AdsPlugin(options().setEventScheduler(Schedulers.trampoline()).build(), sdk);
+    private final AdRequest request = AdRequest.builder().setAdUnitId("test").build();
+
+    @Test
+    public void pendingInitializationRejectsCreation() {
+      plugin.initialize(GRANTED);
+      assertThrows(IllegalStateException.class, plugin::createInterstitial);
+    }
+
+    @Test
+    public void successfulLoadIsReplayedOnlyForItsHandle() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      FullscreenHandle other = plugin.createInterstitial();
+      handle.load(request);
+      sdk.loads.get(0).loaded();
+      AdEvent loaded =
+          handle.events().test().assertValue(AdLoaded.class::isInstance).values().get(0);
+      plugin.events().test().assertValueAt(1, loaded);
+      other.events().test().assertNoValues();
+    }
+
+    @Test
+    public void failedLoadCanBeRetriedSuccessfully() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      AdError error = AdError.create(7, "offline", Optional.of("test"));
+      sdk.loads.get(0).failed(error);
+      handle.load(request);
+      sdk.loads.get(1).loaded();
+      handle
+          .events()
+          .test()
+          .assertValueCount(2)
+          .assertValueAt(0, event -> ((AdLoadFailed) event).error().equals(error))
+          .assertValueAt(1, AdLoaded.class::isInstance);
     }
   }
 
