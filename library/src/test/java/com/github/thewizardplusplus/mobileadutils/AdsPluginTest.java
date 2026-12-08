@@ -7,6 +7,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Looper;
 import androidx.annotation.NonNull;
@@ -24,7 +25,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 
 /** Tests the public plugin API by contract. */
@@ -71,15 +74,19 @@ public final class AdsPluginTest {
     private final AdsPlugin plugin = new AdsPlugin(options().build(), sdk);
 
     @Test
-    public void initializePassesApplicationContextToSdk() {
-      plugin.initialize(GRANTED);
-      assertSame(ApplicationProvider.getApplicationContext(), sdk.calls.get(0).context());
-    }
+    public void firstInitializeCallsSdkOnceWithApplicationContextAndPrivacySettings() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity activity = host.get();
+        PluginOptions options = PluginOptions.builder().setContext(activity).build();
+        AdsPlugin activityPlugin = new AdsPlugin(options, sdk);
 
-    @Test
-    public void initializePassesRequestedPrivacySettingsToSdk() {
-      plugin.initialize(DENIED);
-      assertEquals(DENIED, sdk.calls.get(0).settings());
+        activityPlugin.initialize(DENIED);
+
+        assertEquals(1, sdk.calls.size());
+        RecordingSdk.Call call = sdk.calls.get(0);
+        assertSame(activity.getApplicationContext(), call.context());
+        assertEquals(DENIED, call.settings());
+      }
     }
 
     @Test
