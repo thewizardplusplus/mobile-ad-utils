@@ -237,6 +237,12 @@ public final class AdsPluginTest {
   public static class Preconditions {
     private final PluginOptions options = options().build();
 
+    private static void runOnWorker(Runnable action) throws Exception {
+      FutureTask<Void> task = new FutureTask<>(action, null);
+      new Thread(task).start();
+      task.get(5, TimeUnit.SECONDS);
+    }
+
     @Test
     public void constructorRejectsNullOptions() {
       assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
@@ -279,12 +285,6 @@ public final class AdsPluginTest {
     public void workerThreadCanSubscribeToEvents() throws Exception {
       AdsPlugin plugin = new AdsPlugin(options);
       runOnWorker(() -> plugin.events(Schedulers.trampoline()).test().assertEmpty().cancel());
-    }
-
-    private static void runOnWorker(Runnable action) throws Exception {
-      FutureTask<Void> task = new FutureTask<>(action, null);
-      new Thread(task).start();
-      task.get(5, TimeUnit.SECONDS);
     }
   }
 }
