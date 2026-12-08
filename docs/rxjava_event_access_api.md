@@ -42,6 +42,10 @@ This specification defines RxJava 3 access to the plugin events previously defin
 - `SdkInitialized`
   - SDK initialization completed.
   - No SDK initialization-failure event is invented.
+- `UnexpectedSdkCallback`
+  - A diagnostic event for each callback that repeats a completed, single-occurrence transition.
+  - `String callbackName` identifies the adapter callback. The inherited `adInstanceId()` and the diagnostic's `Optional<UUID> operationId()` identify its handle and operation when available. Both are empty for `onInitialized`.
+  - Each diagnostic receives its own event ID. Replay preserves the original IDs and order of both the domain event and its diagnostics.
 - `BannerCreated`
   - `BannerSize size` — calculated banner dimensions; the handle can accept a load request.
 - `BannerCreationFailed`
@@ -110,6 +114,12 @@ The plugin and every `BannerHandle` and `FullscreenHandle` expose:
 - Delivery is sequential and ordered within each subscription; no execution order is guaranteed between different subscriptions.
 - `observeOn` may buffer events per subscription; a shared history does not imply zero additional queues.
 
+## Callback multiplicity
+
+Specify the scope of each callback when adding an event. Initialization completes once per plugin instance, a reward is earned at most once per rewarded handle, and a load attempt has one terminal outcome. A retry or a banner refresh can legitimately produce another load event.
+
+The first valid callback for a single-occurrence transition updates state and publishes the domain event. Each duplicate callback for that transition publishes `UnexpectedSdkCallback` after the domain event, including when callbacks race. The operation retains its outcome and the shared stream stays open. Replaying an event or repeating an idempotent public command does not generate a diagnostic.
+
 ## SDK Integration
 
 - Internal SDK callbacks first update wrapper state and perform required resource cleanup, then publish immutable events.
@@ -154,14 +164,14 @@ Flowable<AdEvent> adEvents = rewarded.events();
 Disposable rewards = adEvents
     .ofType(RewardEarned.class)
     .subscribe(
-        event -> grantRewardOnce(event.eventId, event.reward),
+        event -> grantRewardOnce(event.eventId(), event.reward()),
         error -> logError(error)
     );
 
 Disposable impressions = plugin.events(dbScheduler)
     .ofType(AdImpression.class)
     .subscribe(
-        event -> saveImpressionOnce(event.eventId, event),
+        event -> saveImpressionOnce(event.eventId(), event),
         error -> logError(error)
     );
 
