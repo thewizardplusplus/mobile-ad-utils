@@ -46,7 +46,6 @@ dependencies {
     testImplementation(androidTestCore)
     testImplementation("org.robolectric:robolectric:4.18.1")
 
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
     androidTestImplementation(junit)
     androidTestImplementation(androidTestCore)
     androidTestImplementation("androidx.test:runner:1.7.0")
