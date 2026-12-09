@@ -1,10 +1,19 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import static org.junit.Assert.assertTrue;
+
+import android.os.SystemClock;
+import android.view.KeyEvent;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
+import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
@@ -14,7 +23,8 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class YandexSmokeTest {
   @Test
-  public void realSdkInitializesAndLoadsTestInterstitial() {
+  public void realSdkInitializesLoadsShowsAndDismissesTestInterstitial()
+      throws InterruptedException {
     TestSubscriber<SdkInitialized> initialized = new TestSubscriber<>();
     AtomicReference<AdsPlugin> instance = new AtomicReference<>();
     try (ActivityScenario<SmokeActivity> scenario = ActivityScenario.launch(SmokeActivity.class)) {
@@ -31,14 +41,28 @@ public final class YandexSmokeTest {
                     .build());
           });
       initialized.awaitDone(60, TimeUnit.SECONDS).assertValueCount(1).assertComplete();
-      TestSubscriber<AdEvent> load = new TestSubscriber<>();
+      AtomicReference<FullscreenHandle> interstitial = new AtomicReference<>();
+      BlockingQueue<AdEvent> events = new LinkedBlockingQueue<>();
       scenario.onActivity(
           activity -> {
             FullscreenHandle handle = instance.get().createInterstitial();
-            handle.events().take(1).subscribe(load);
+            interstitial.set(handle);
+            handle.events().take(3).subscribe(events::add);
             handle.load(AdRequest.builder().setAdUnitId("demo-interstitial-yandex").build());
           });
-      load.awaitDone(90, TimeUnit.SECONDS).assertValue(AdLoaded.class::isInstance).assertComplete();
+      assertTrue(events.poll(90, TimeUnit.SECONDS) instanceof AdLoaded);
+      scenario.onActivity(activity -> interstitial.get().show());
+      assertTrue(events.poll(30, TimeUnit.SECONDS) instanceof AdShown);
+
+      // Some test creatives enable Back only after their close countdown.
+      long deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(60);
+      AdEvent next;
+      do {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        next = events.poll(2, TimeUnit.SECONDS);
+      } while (next == null && SystemClock.elapsedRealtime() < deadline);
+      assertTrue(next instanceof AdDismissed);
+      scenario.onActivity(activity -> interstitial.get().destroy());
     }
   }
 }
