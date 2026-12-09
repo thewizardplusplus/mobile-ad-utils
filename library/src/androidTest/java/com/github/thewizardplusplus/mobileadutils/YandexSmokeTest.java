@@ -1,6 +1,7 @@
 package com.github.thewizardplusplus.mobileadutils;
 
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.os.SystemClock;
 import androidx.test.core.app.ActivityScenario;
@@ -15,6 +16,9 @@ import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -28,7 +32,7 @@ import org.junit.runner.RunWith;
 public final class YandexSmokeTest {
   @Test
   public void realSdkInitializesLoadsShowsAndDismissesTestInterstitial()
-      throws InterruptedException {
+      throws InterruptedException, IOException {
     TestSubscriber<SdkInitialized> initialized = new TestSubscriber<>();
     AtomicReference<AdsPlugin> instance = new AtomicReference<>();
     CompositeDisposable subscriptions = new CompositeDisposable();
@@ -82,7 +86,15 @@ public final class YandexSmokeTest {
         }
         next = events.poll(2, TimeUnit.SECONDS);
       } while (next == null && SystemClock.elapsedRealtime() < deadline);
-      assertTrue("Expected AdDismissed, received " + next, next instanceof AdDismissed);
+      if (!(next instanceof AdDismissed)) {
+        ByteArrayOutputStream hierarchy = new ByteArrayOutputStream();
+        device.dumpWindowHierarchy(hierarchy);
+        fail(
+            "Expected AdDismissed, received "
+                + next
+                + ". Window: "
+                + hierarchy.toString(StandardCharsets.UTF_8.name()));
+      }
       scenario.onActivity(activity -> interstitial.get().destroy());
     } finally {
       subscriptions.dispose();
