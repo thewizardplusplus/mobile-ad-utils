@@ -7,6 +7,12 @@ import java.util.Optional;
 /** Immutable request for one ad unit. */
 @AutoValue
 public abstract class AdRequest {
+  /** Starts a request builder. */
+  @NonNull
+  public static Builder builder() {
+    return new AutoValue_AdRequest.Builder();
+  }
+
   /** Returns the provider's ad unit identifier. */
   @NonNull
   public abstract String adUnitId();
@@ -14,12 +20,6 @@ public abstract class AdRequest {
   /** Returns optional targeting. */
   @NonNull
   public abstract Optional<AdTargeting> targeting();
-
-  /** Starts a request builder. */
-  @NonNull
-  public static Builder builder() {
-    return new AutoValue_AdRequest.Builder();
-  }
 
   /** Collects request options. */
   @AutoValue.Builder
