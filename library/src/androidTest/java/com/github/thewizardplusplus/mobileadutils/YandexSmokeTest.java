@@ -3,10 +3,12 @@ package com.github.thewizardplusplus.mobileadutils;
 import static org.junit.Assert.assertTrue;
 
 import android.os.SystemClock;
-import android.view.KeyEvent;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
@@ -17,6 +19,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -52,18 +55,34 @@ public final class YandexSmokeTest {
             subscriptions.add(handle.events().take(3).subscribe(events::add));
             handle.load(AdRequest.builder().setAdUnitId("demo-interstitial-yandex").build());
           });
-      assertTrue(events.poll(90, TimeUnit.SECONDS) instanceof AdLoaded);
+      AdEvent loaded = events.poll(90, TimeUnit.SECONDS);
+      assertTrue("Expected AdLoaded, received " + loaded, loaded instanceof AdLoaded);
       scenario.onActivity(activity -> interstitial.get().show());
-      assertTrue(events.poll(30, TimeUnit.SECONDS) instanceof AdShown);
+      AdEvent shown = events.poll(30, TimeUnit.SECONDS);
+      assertTrue("Expected AdShown, received " + shown, shown instanceof AdShown);
 
-      // Some test creatives enable Back only after their close countdown.
+      UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+      Pattern closeLabel = Pattern.compile("close( ad)?|dismiss|закрыть", Pattern.CASE_INSENSITIVE);
+      // Test creatives can expose their close control after a countdown.
       long deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(60);
       AdEvent next;
       do {
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        UiObject2 close =
+            device.findObject(By.res(Pattern.compile(".*:id/monetization_ads_close")));
+        if (close == null) {
+          close = device.findObject(By.desc(closeLabel));
+        }
+        if (close == null) {
+          close = device.findObject(By.text(closeLabel));
+        }
+        if (close != null && close.isEnabled()) {
+          close.click();
+        } else {
+          device.pressBack();
+        }
         next = events.poll(2, TimeUnit.SECONDS);
       } while (next == null && SystemClock.elapsedRealtime() < deadline);
-      assertTrue(next instanceof AdDismissed);
+      assertTrue("Expected AdDismissed, received " + next, next instanceof AdDismissed);
       scenario.onActivity(activity -> interstitial.get().destroy());
     } finally {
       subscriptions.dispose();
