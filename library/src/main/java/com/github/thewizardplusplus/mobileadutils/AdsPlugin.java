@@ -1,7 +1,5 @@
 package com.github.thewizardplusplus.mobileadutils;
 
-import android.os.Handler;
-import android.os.Looper;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
@@ -22,15 +20,13 @@ public final class AdsPlugin {
   private final Scheduler scheduler;
   private final FlowableProcessor<AdEvent> source =
       ReplayProcessor.<AdEvent>create().toSerialized();
+  private volatile boolean initialized;
   private Optional<PrivacyOptions> privacy = Optional.empty();
 
   /** Creates an uninitialized plugin on the Android main thread. */
   @MainThread
   public AdsPlugin(@NonNull PluginOptions options) {
-    // Simulate SDK completion on the next main-loop turn until the real adapter is integrated.
-    this(
-        options,
-        (context, settings, callback) -> new Handler(Looper.getMainLooper()).post(callback));
+    this(options, new YandexSdkAdapter());
   }
 
   @MainThread
@@ -69,9 +65,25 @@ public final class AdsPlugin {
               return;
             }
             completed = true;
+            initialized = true;
             source.onNext(SdkInitialized.create());
           }
         });
+  }
+
+  /** Creates an interstitial after SDK initialization completes. */
+  @NonNull
+  @MainThread
+  public FullscreenHandle createInterstitial() {
+    ThreadUtils.requireMainThread("AdsPlugin.createInterstitial()");
+    if (!initialized) {
+      throw new IllegalStateException("SDK initialization is incomplete");
+    }
+    return new FullscreenHandle(
+        source,
+        scheduler,
+        sdk.createInterstitial(options.applicationContext()),
+        privacy.get().locationTracking());
   }
 
   /** Returns retained and future events on the configured scheduler. */
