@@ -3,7 +3,9 @@ package com.github.thewizardplusplus.mobileadutils;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.graphics.Rect;
 import android.os.SystemClock;
+import android.widget.ImageView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -79,6 +81,17 @@ public final class YandexSmokeTest {
         }
         if (close == null) {
           close = device.findObject(By.text(closeLabel));
+        }
+        if (close == null) {
+          // The paged demo uses an unlabeled image for both Skip and Close in its top bar.
+          for (UiObject2 icon : device.findObjects(By.clazz(ImageView.class).clickable(true))) {
+            Rect bounds = icon.getVisibleBounds();
+            if (bounds.centerX() > device.getDisplayWidth() * 0.85
+                && bounds.centerY() < device.getDisplayHeight() * 0.12) {
+              close = icon;
+              break;
+            }
+          }
         }
         if (close != null && close.isEnabled()) {
           close.click();
