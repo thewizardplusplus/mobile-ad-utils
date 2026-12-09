@@ -41,3 +41,12 @@ jobs:
           target: google_apis
           arch: x86_64
           script: ./gradlew :library:connectedDebugAndroidTest
+      - name: Keep failed emulator test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-results
+          path: |
+            library/build/outputs/androidTest-results/
+            library/build/outputs/connected_android_test_additional_output/
+          retention-days: 3

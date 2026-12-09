@@ -17,6 +17,7 @@ import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.BlockingQueue;
@@ -87,6 +88,11 @@ public final class YandexSmokeTest {
         next = events.poll(2, TimeUnit.SECONDS);
       } while (next == null && SystemClock.elapsedRealtime() < deadline);
       if (!(next instanceof AdDismissed)) {
+        String outputDir =
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir");
+        if (outputDir != null) {
+          device.takeScreenshot(new File(outputDir, "interstitial.png"));
+        }
         ByteArrayOutputStream hierarchy = new ByteArrayOutputStream();
         device.dumpWindowHierarchy(hierarchy);
         fail(
