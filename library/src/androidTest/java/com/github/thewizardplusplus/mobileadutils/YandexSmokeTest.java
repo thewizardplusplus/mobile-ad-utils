@@ -11,6 +11,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -27,6 +28,7 @@ public final class YandexSmokeTest {
       throws InterruptedException {
     TestSubscriber<SdkInitialized> initialized = new TestSubscriber<>();
     AtomicReference<AdsPlugin> instance = new AtomicReference<>();
+    CompositeDisposable subscriptions = new CompositeDisposable();
     try (ActivityScenario<SmokeActivity> scenario = ActivityScenario.launch(SmokeActivity.class)) {
       scenario.onActivity(
           activity -> {
@@ -47,7 +49,7 @@ public final class YandexSmokeTest {
           activity -> {
             FullscreenHandle handle = instance.get().createInterstitial();
             interstitial.set(handle);
-            handle.events().take(3).subscribe(events::add);
+            subscriptions.add(handle.events().take(3).subscribe(events::add));
             handle.load(AdRequest.builder().setAdUnitId("demo-interstitial-yandex").build());
           });
       assertTrue(events.poll(90, TimeUnit.SECONDS) instanceof AdLoaded);
@@ -63,6 +65,8 @@ public final class YandexSmokeTest {
       } while (next == null && SystemClock.elapsedRealtime() < deadline);
       assertTrue(next instanceof AdDismissed);
       scenario.onActivity(activity -> interstitial.get().destroy());
+    } finally {
+      subscriptions.dispose();
     }
   }
 }
