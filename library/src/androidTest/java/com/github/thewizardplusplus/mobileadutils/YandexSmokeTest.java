@@ -83,15 +83,7 @@ public final class YandexSmokeTest {
           close = device.findObject(By.text(closeLabel));
         }
         if (close == null) {
-          // The paged demo uses an unlabeled image for both Skip and Close in its top bar.
-          for (UiObject2 icon : device.findObjects(By.clazz(ImageView.class).clickable(true))) {
-            Rect bounds = icon.getVisibleBounds();
-            if (bounds.centerX() > device.getDisplayWidth() * 0.85
-                && bounds.centerY() < device.getDisplayHeight() * 0.12) {
-              close = icon;
-              break;
-            }
-          }
+          close = demoPageControl(device);
         }
         if (close != null && close.isEnabled()) {
           close.click();
@@ -118,5 +110,22 @@ public final class YandexSmokeTest {
     } finally {
       subscriptions.dispose();
     }
+  }
+
+  private static UiObject2 demoPageControl(UiDevice device) {
+    // The SDK places Skip and Close at the right end of the demo disclosure row.
+    UiObject2 disclosure = device.findObject(By.textStartsWith("[DEMO AD]"));
+    if (disclosure != null) {
+      Rect label = disclosure.getVisibleBounds();
+      for (UiObject2 icon : device.findObjects(By.clazz(ImageView.class).clickable(true))) {
+        Rect bounds = icon.getVisibleBounds();
+        if (bounds.left > device.getDisplayWidth() * 0.8
+            && bounds.top <= label.centerY()
+            && label.centerY() < bounds.bottom) {
+          return icon;
+        }
+      }
+    }
+    return null;
   }
 }
