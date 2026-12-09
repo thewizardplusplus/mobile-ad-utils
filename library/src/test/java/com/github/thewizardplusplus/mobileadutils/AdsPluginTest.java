@@ -9,6 +9,7 @@ import static org.junit.Assert.assertThrows;
 import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.startup.AppInitializer;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
@@ -33,6 +35,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 /** Tests the public plugin API by contract. */
 @RunWith(Enclosed.class)
@@ -202,6 +205,14 @@ public final class AdsPluginTest {
     private final RecordingSdk sdk = new RecordingSdk();
     private final RecordingSdk.RecordingAd ad = new RecordingSdk.RecordingAd();
     private final AdRequest request = AdRequest.builder().setAdUnitId("test").build();
+
+    /** Mirrors process startup for each fresh Robolectric application. */
+    @Before
+    public void startActivityTracking() {
+      ReflectionHelpers.setStaticField(AppInitializer.class, "sInstance", null);
+      AppInitializer.getInstance(ApplicationProvider.getApplicationContext())
+          .initializeComponent(ActivityTrackingInitializer.class);
+    }
 
     private FullscreenHandle createHandle(Context context) {
       PluginOptions settings =
