@@ -18,7 +18,7 @@ public abstract class AdError {
   @NonNull
   public abstract Optional<String> adUnitId();
 
-  static AdError create(int code, @NonNull String description, @NonNull Optional<String> unit) {
-    return new AutoValue_AdError(code, description, unit);
+  static AdError create(int code, @NonNull String description, @NonNull Optional<String> adUnitId) {
+    return new AutoValue_AdError(code, description, adUnitId);
   }
 }
