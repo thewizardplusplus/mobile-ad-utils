@@ -1,10 +1,14 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import android.app.Activity;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
+import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
+import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
+import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
@@ -12,6 +16,7 @@ import io.reactivex.rxjava3.processors.FlowableProcessor;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Owns one fullscreen ad and filters its events from the shared replay history. */
 public final class FullscreenHandle {
@@ -20,16 +25,30 @@ public final class FullscreenHandle {
   private final Scheduler scheduler;
   private final SdkAdapter.Interstitial sdk;
   private final boolean locationTracking;
-  private boolean loadAccepted;
+  private final Supplier<Optional<Activity>> currentActivity;
+  private Optional<SdkAdapter.LoadedInterstitial> ad = Optional.empty();
+  private State state = State.IDLE;
+
+  private enum State {
+    IDLE,
+    LOADING,
+    READY,
+    SHOWING,
+    SHOWN,
+    FINISHED,
+    DESTROYED
+  }
 
   FullscreenHandle(
       @NonNull FlowableProcessor<AdEvent> source,
       @NonNull Scheduler scheduler,
       @NonNull SdkAdapter.Interstitial sdk,
+      @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
     this.source = source;
     this.scheduler = scheduler;
     this.sdk = sdk;
+    this.currentActivity = currentActivity;
     this.locationTracking = locationTracking;
   }
 
@@ -41,10 +60,10 @@ public final class FullscreenHandle {
     if (!locationTracking && request.targeting().flatMap(AdTargeting::location).isPresent()) {
       throw new IllegalArgumentException("Location tracking is disabled");
     }
-    if (loadAccepted) {
-      throw new IllegalStateException("Ad is loading or ready");
+    if (state != State.IDLE) {
+      throw new IllegalStateException("Cannot load in state " + state);
     }
-    loadAccepted = true;
+    state = State.LOADING;
     sdk.load(
         request,
         new SdkAdapter.LoadCallback() {
@@ -52,6 +71,9 @@ public final class FullscreenHandle {
           private boolean completed;
 
           private boolean firstCallback(String name) {
+            if (state == State.DESTROYED) {
+              return false;
+            }
             if (completed) {
               source.onNext(
                   UnexpectedSdkCallback.create(name, Optional.of(id), Optional.of(operationId)));
@@ -62,8 +84,10 @@ public final class FullscreenHandle {
           }
 
           @Override
-          public void loaded() {
+          public void loaded(@NonNull SdkAdapter.LoadedInterstitial loaded) {
             if (firstCallback("onAdLoaded")) {
+              ad = Optional.of(loaded);
+              state = State.READY;
               source.onNext(AdLoaded.create(id));
             }
           }
@@ -71,11 +95,92 @@ public final class FullscreenHandle {
           @Override
           public void failed(@NonNull AdError error) {
             if (firstCallback("onAdFailedToLoad")) {
-              loadAccepted = false;
+              state = State.IDLE;
               source.onNext(AdLoadFailed.create(id, error));
             }
           }
         });
+  }
+
+  /** Consumes the loaded ad and attempts to display it in the current resumed activity. */
+  @MainThread
+  public void show() {
+    ThreadUtils.requireMainThread("FullscreenHandle.show()");
+    if (state != State.READY) {
+      throw new IllegalStateException("Cannot show in state " + state);
+    }
+    Optional<Activity> activity = currentActivity.get();
+    if (!activity.isPresent()) {
+      finish();
+      source.onNext(AdShowFailed.create(id, AdError.noResumedActivity()));
+      return;
+    }
+    state = State.SHOWING;
+    ad.get()
+        .show(
+            activity.get(),
+            new SdkAdapter.ShowCallback() {
+              private final UUID operationId = UUID.randomUUID();
+
+              private void unexpected(String name) {
+                if (state != State.DESTROYED) {
+                  source.onNext(
+                      UnexpectedSdkCallback.create(
+                          name, Optional.of(id), Optional.of(operationId)));
+                }
+              }
+
+              @Override
+              public void shown() {
+                if (state != State.SHOWING) {
+                  unexpected("onAdShown");
+                  return;
+                }
+                state = State.SHOWN;
+                source.onNext(AdShown.create(id));
+              }
+
+              @Override
+              public void dismissed() {
+                if (state != State.SHOWN && state != State.SHOWING) {
+                  unexpected("onAdDismissed");
+                  return;
+                }
+                finish();
+                source.onNext(AdDismissed.create(id));
+              }
+
+              @Override
+              public void failed(@NonNull AdError error) {
+                if (state != State.SHOWING && state != State.SHOWN) {
+                  unexpected("onAdFailedToShow");
+                  return;
+                }
+                finish();
+                source.onNext(AdShowFailed.create(id, error));
+              }
+            });
+  }
+
+  private void finish() {
+    state = State.FINISHED;
+    releaseAd();
+  }
+
+  private void releaseAd() {
+    ad.ifPresent(SdkAdapter.LoadedInterstitial::release);
+    ad = Optional.empty();
+  }
+
+  /** Invalidates the handle and releases its ad once no show attempt is active. */
+  @MainThread
+  public void destroy() {
+    ThreadUtils.requireMainThread("FullscreenHandle.destroy()");
+    if (state == State.SHOWING || state == State.SHOWN) {
+      throw new IllegalStateException("A show attempt is active");
+    }
+    state = State.DESTROYED;
+    releaseAd();
   }
 
   /** Returns this handle's events on the configured scheduler. */
