@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Tracks resumed hosts on the main thread, including devices with multiple resumed activities. */
@@ -16,10 +17,12 @@ final class ResumedActivities implements Application.ActivityLifecycleCallbacks 
 
   @NonNull
   Optional<Activity> current(@NonNull Optional<Activity> preferred) {
+    Objects.requireNonNull(preferred, "preferred");
+    clean();
     Optional<Activity> latest = Optional.empty();
     for (WeakReference<Activity> reference : resumed) {
       Activity activity = reference.get();
-      if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+      if (activity != null) {
         latest = Optional.of(activity);
         if (latest.equals(preferred)) {
           return latest;
@@ -45,19 +48,38 @@ final class ResumedActivities implements Application.ActivityLifecycleCallbacks 
     forget(activity);
   }
 
-  private void forget(Activity activity) {
-    resumed.removeIf(reference -> reference.get() == null || reference.get() == activity);
+  private void forget(@NonNull Activity activity) {
+    Objects.requireNonNull(activity, "activity");
+    clean();
+    resumed.removeIf(reference -> reference.get() == activity);
+  }
+
+  private void clean() {
+    resumed.removeIf(
+        reference -> {
+          Activity activity = reference.get();
+          return activity == null || activity.isFinishing() || activity.isDestroyed();
+        });
   }
 
   @Override
-  public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) {}
+  public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle state) {
+    Objects.requireNonNull(activity, "activity");
+  }
 
   @Override
-  public void onActivityStarted(@NonNull Activity activity) {}
+  public void onActivityStarted(@NonNull Activity activity) {
+    Objects.requireNonNull(activity, "activity");
+  }
 
   @Override
-  public void onActivityStopped(@NonNull Activity activity) {}
+  public void onActivityStopped(@NonNull Activity activity) {
+    Objects.requireNonNull(activity, "activity");
+  }
 
   @Override
-  public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) {}
+  public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle state) {
+    Objects.requireNonNull(activity, "activity");
+    Objects.requireNonNull(state, "state");
+  }
 }
