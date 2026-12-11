@@ -2,6 +2,7 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import androidx.annotation.NonNull;
 import com.google.auto.value.AutoValue;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Snapshot of an advertising operation failure. */
@@ -26,6 +27,8 @@ public abstract class AdError {
   }
 
   static AdError create(int code, @NonNull String description, @NonNull Optional<String> adUnitId) {
+    Objects.requireNonNull(description, "description");
+    Objects.requireNonNull(adUnitId, "adUnitId");
     return new AutoValue_AdError(code, description, adUnitId, false);
   }
 }

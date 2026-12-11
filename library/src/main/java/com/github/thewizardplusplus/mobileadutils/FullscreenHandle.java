@@ -45,10 +45,10 @@ public final class FullscreenHandle {
       @NonNull SdkAdapter.Interstitial sdk,
       @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
-    this.source = source;
-    this.scheduler = scheduler;
-    this.sdk = sdk;
-    this.currentActivity = currentActivity;
+    this.source = Objects.requireNonNull(source, "source");
+    this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+    this.sdk = Objects.requireNonNull(sdk, "sdk");
+    this.currentActivity = Objects.requireNonNull(currentActivity, "currentActivity");
     this.locationTracking = locationTracking;
   }
 
@@ -70,7 +70,8 @@ public final class FullscreenHandle {
           private final UUID operationId = UUID.randomUUID();
           private boolean completed;
 
-          private boolean firstCallback(String name) {
+          private boolean firstCallback(@NonNull String name) {
+            Objects.requireNonNull(name, "name");
             if (state == State.DESTROYED) {
               return false;
             }
@@ -85,6 +86,7 @@ public final class FullscreenHandle {
 
           @Override
           public void loaded(@NonNull SdkAdapter.LoadedInterstitial loaded) {
+            Objects.requireNonNull(loaded, "loaded");
             if (firstCallback("onAdLoaded")) {
               ad = Optional.of(loaded);
               state = State.READY;
@@ -94,6 +96,7 @@ public final class FullscreenHandle {
 
           @Override
           public void failed(@NonNull AdError error) {
+            Objects.requireNonNull(error, "error");
             if (firstCallback("onAdFailedToLoad")) {
               state = State.IDLE;
               source.onNext(AdLoadFailed.create(id, error));
@@ -122,7 +125,8 @@ public final class FullscreenHandle {
             new SdkAdapter.ShowCallback() {
               private final UUID operationId = UUID.randomUUID();
 
-              private void unexpected(String name) {
+              private void unexpected(@NonNull String name) {
+                Objects.requireNonNull(name, "name");
                 if (state != State.DESTROYED) {
                   source.onNext(
                       UnexpectedSdkCallback.create(
@@ -152,6 +156,7 @@ public final class FullscreenHandle {
 
               @Override
               public void failed(@NonNull AdError error) {
+                Objects.requireNonNull(error, "error");
                 if (state != State.SHOWING && state != State.SHOWN) {
                   unexpected("onAdFailedToShow");
                   return;

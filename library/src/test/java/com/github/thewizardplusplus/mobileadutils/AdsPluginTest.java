@@ -23,6 +23,7 @@ import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
@@ -65,6 +66,9 @@ public final class AdsPluginTest {
         @NonNull Context context,
         @NonNull PrivacyOptions privacy,
         @NonNull Runnable onInitialized) {
+      Objects.requireNonNull(context, "context");
+      Objects.requireNonNull(privacy, "privacy");
+      Objects.requireNonNull(onInitialized, "onInitialized");
       calls.add(new Call(context, privacy, onInitialized));
     }
 
@@ -75,8 +79,8 @@ public final class AdsPluginTest {
 
       @Override
       public void show(@NonNull Activity activity, @NonNull ShowCallback listener) {
-        host = activity;
-        callback = listener;
+        host = Objects.requireNonNull(activity, "activity");
+        callback = Objects.requireNonNull(listener, "listener");
       }
 
       @Override
@@ -90,7 +94,11 @@ public final class AdsPluginTest {
     @Override
     @NonNull
     public Interstitial createInterstitial(@NonNull Context context) {
-      return (request, callback) -> loads.add(callback);
+      Objects.requireNonNull(context, "context");
+      return (request, callback) -> {
+        Objects.requireNonNull(request, "request");
+        loads.add(Objects.requireNonNull(callback, "callback"));
+      };
     }
 
     void completeInitialization() {
@@ -177,6 +185,20 @@ public final class AdsPluginTest {
           handle.events().test().assertValue(AdLoaded.class::isInstance).values().get(0);
       plugin.events().test().assertValueAt(1, loaded);
       other.events().test().assertNoValues();
+    }
+
+    @Test
+    public void callbackWithNullAdLeavesLoadPending() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      SdkAdapter.LoadCallback callback = sdk.loads.get(0);
+      assertEquals(
+          "loaded",
+          assertThrows(NullPointerException.class, () -> callback.loaded(null)).getMessage());
+      callback.loaded(new RecordingSdk.RecordingAd());
+      handle.events().test().assertValue(AdLoaded.class::isInstance);
     }
 
     @Test
