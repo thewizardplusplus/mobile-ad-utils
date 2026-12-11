@@ -220,6 +220,25 @@ public final class AdsPluginTest {
     }
   }
 
+  /** Selection among resumed hosts. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class HostSelection {
+    @Test
+    public void finishingPreferredHostFallsBackToLatestResumedHost() {
+      ResumedActivities activities = new ResumedActivities();
+      try (ActivityController<Activity> first = Robolectric.buildActivity(Activity.class).setup();
+          ActivityController<Activity> second = Robolectric.buildActivity(Activity.class).setup()) {
+        activities.onActivityResumed(first.get());
+        activities.onActivityResumed(second.get());
+        Optional<Activity> preferred = Optional.of(first.get());
+        assertEquals(preferred, activities.current(preferred));
+        first.get().finish();
+        assertEquals(Optional.of(second.get()), activities.current(preferred));
+      }
+    }
+  }
+
   /** Single-use shows and destruction. */
   @RunWith(RobolectricTestRunner.class)
   @Config(sdk = 36)
