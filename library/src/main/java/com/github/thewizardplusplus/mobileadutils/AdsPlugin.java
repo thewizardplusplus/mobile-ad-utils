@@ -2,6 +2,7 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.startup.AppInitializer;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
@@ -17,6 +18,7 @@ import java.util.Optional;
 public final class AdsPlugin {
   private final PluginOptions options;
   private final SdkAdapter sdk;
+  private final ResumedActivities activities;
   private final Scheduler scheduler;
   private final FlowableProcessor<AdEvent> source =
       ReplayProcessor.<AdEvent>create().toSerialized();
@@ -34,6 +36,9 @@ public final class AdsPlugin {
     ThreadUtils.requireMainThread("AdsPlugin()");
     this.options = Objects.requireNonNull(options, "options");
     this.sdk = Objects.requireNonNull(sdk, "sdk");
+    activities =
+        AppInitializer.getInstance(options.applicationContext())
+            .initializeComponent(ActivityTrackingInitializer.class);
     scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
   }
 
@@ -83,6 +88,7 @@ public final class AdsPlugin {
         source,
         scheduler,
         sdk.createInterstitial(options.applicationContext()),
+        () -> activities.current(options.hostActivity()),
         privacy.get().locationTracking());
   }
 

@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import com.google.auto.value.AutoValue;
 import io.reactivex.rxjava3.core.Scheduler;
 import java.lang.ref.WeakReference;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Context and event delivery configuration for one plugin instance. */
@@ -43,6 +44,7 @@ public abstract class PluginOptions {
     /** Uses the application context and keeps only a weak reference to an activity host. */
     @NonNull
     public Builder setContext(@NonNull Context context) {
+      Objects.requireNonNull(context, "context");
       setApplicationContext(context.getApplicationContext());
       return setHostActivityReference(
           context instanceof Activity activity

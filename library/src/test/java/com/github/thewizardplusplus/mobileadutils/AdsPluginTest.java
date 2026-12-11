@@ -9,9 +9,13 @@ import static org.junit.Assert.assertThrows;
 import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.startup.AppInitializer;
 import androidx.test.core.app.ApplicationProvider;
+import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
+import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
+import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.schedulers.Schedulers;
@@ -19,10 +23,12 @@ import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
@@ -30,6 +36,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 /** Tests the public plugin API by contract. */
 @RunWith(Enclosed.class)
@@ -59,7 +66,27 @@ public final class AdsPluginTest {
         @NonNull Context context,
         @NonNull PrivacyOptions privacy,
         @NonNull Runnable onInitialized) {
+      Objects.requireNonNull(context, "context");
+      Objects.requireNonNull(privacy, "privacy");
+      Objects.requireNonNull(onInitialized, "onInitialized");
       calls.add(new Call(context, privacy, onInitialized));
+    }
+
+    private static final class RecordingAd implements LoadedInterstitial {
+      private Activity host;
+      private ShowCallback callback;
+      private int releases;
+
+      @Override
+      public void show(@NonNull Activity activity, @NonNull ShowCallback listener) {
+        host = Objects.requireNonNull(activity, "activity");
+        callback = Objects.requireNonNull(listener, "listener");
+      }
+
+      @Override
+      public void release() {
+        releases++;
+      }
     }
 
     private final List<LoadCallback> loads = new ArrayList<>();
@@ -67,7 +94,11 @@ public final class AdsPluginTest {
     @Override
     @NonNull
     public Interstitial createInterstitial(@NonNull Context context) {
-      return (request, callback) -> loads.add(callback);
+      Objects.requireNonNull(context, "context");
+      return (request, callback) -> {
+        Objects.requireNonNull(request, "request");
+        loads.add(Objects.requireNonNull(callback, "callback"));
+      };
     }
 
     void completeInitialization() {
@@ -149,11 +180,25 @@ public final class AdsPluginTest {
       FullscreenHandle handle = plugin.createInterstitial();
       final FullscreenHandle other = plugin.createInterstitial();
       handle.load(request);
-      sdk.loads.get(0).loaded();
+      sdk.loads.get(0).loaded(new RecordingSdk.RecordingAd());
       AdEvent loaded =
           handle.events().test().assertValue(AdLoaded.class::isInstance).values().get(0);
       plugin.events().test().assertValueAt(1, loaded);
       other.events().test().assertNoValues();
+    }
+
+    @Test
+    public void callbackWithNullAdLeavesLoadPending() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      SdkAdapter.LoadCallback callback = sdk.loads.get(0);
+      assertEquals(
+          "loaded",
+          assertThrows(NullPointerException.class, () -> callback.loaded(null)).getMessage());
+      callback.loaded(new RecordingSdk.RecordingAd());
+      handle.events().test().assertValue(AdLoaded.class::isInstance);
     }
 
     @Test
@@ -165,13 +210,148 @@ public final class AdsPluginTest {
       AdError error = AdError.create(7, "offline", Optional.of("test"));
       sdk.loads.get(0).failed(error);
       handle.load(request);
-      sdk.loads.get(1).loaded();
+      sdk.loads.get(1).loaded(new RecordingSdk.RecordingAd());
       handle
           .events()
           .test()
           .assertValueCount(2)
           .assertValueAt(0, event -> ((AdLoadFailed) event).error().equals(error))
           .assertValueAt(1, AdLoaded.class::isInstance);
+    }
+  }
+
+  /** Selection among resumed hosts. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class HostSelection {
+    @Test
+    public void finishingPreferredHostFallsBackToLatestResumedHost() {
+      ResumedActivities activities = new ResumedActivities();
+      try (ActivityController<Activity> first = Robolectric.buildActivity(Activity.class).setup();
+          ActivityController<Activity> second = Robolectric.buildActivity(Activity.class).setup()) {
+        activities.onActivityResumed(first.get());
+        activities.onActivityResumed(second.get());
+        Optional<Activity> preferred = Optional.of(first.get());
+        assertEquals(preferred, activities.current(preferred));
+        first.get().finish();
+        assertEquals(Optional.of(second.get()), activities.current(preferred));
+      }
+    }
+  }
+
+  /** Single-use shows and destruction. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class InterstitialPresentation {
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final RecordingSdk.RecordingAd ad = new RecordingSdk.RecordingAd();
+    private final AdRequest request = AdRequest.builder().setAdUnitId("test").build();
+
+    /** Mirrors process startup for each fresh Robolectric application. */
+    @Before
+    public void startActivityTracking() {
+      ReflectionHelpers.setStaticField(AppInitializer.class, "sInstance", null);
+      AppInitializer.getInstance(ApplicationProvider.getApplicationContext())
+          .initializeComponent(ActivityTrackingInitializer.class);
+    }
+
+    private FullscreenHandle createHandle(Context context) {
+      PluginOptions settings =
+          PluginOptions.builder()
+              .setContext(context)
+              .setEventScheduler(Schedulers.trampoline())
+              .build();
+      AdsPlugin plugin = new AdsPlugin(settings, sdk);
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      return plugin.createInterstitial();
+    }
+
+    private FullscreenHandle load(Context context) {
+      FullscreenHandle handle = createHandle(context);
+      handle.load(request);
+      sdk.loads.get(0).loaded(ad);
+      return handle;
+    }
+
+    @Test
+    public void showingBeforeLoadThrows() {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      assertThrows(IllegalStateException.class, handle::show);
+      handle.events().test().assertNoValues();
+    }
+
+    @Test
+    public void pausedHostProducesPluginFailureAndConsumesAd() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        host.pause();
+        handle.show();
+        handle
+            .events()
+            .test()
+            .assertValueCount(2)
+            .assertValueAt(1, event -> ((AdShowFailed) event).error().isPluginError());
+        assertEquals(1, ad.releases);
+        assertThrows(IllegalStateException.class, handle::show);
+      }
+    }
+
+    @Test
+    public void resumedHostShowsAndDismissesLoadedAd() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        assertSame(host.get(), ad.host);
+        ad.callback.shown();
+        ad.callback.dismissed();
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(0, AdLoaded.class::isInstance)
+            .assertValueAt(1, AdShown.class::isInstance)
+            .assertValueAt(2, AdDismissed.class::isInstance);
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void activeShowRejectsDestructionUntilFailure() {
+      FullscreenHandle handle = load(ApplicationProvider.getApplicationContext());
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        handle.show();
+        assertSame(host.get(), ad.host);
+        assertThrows(IllegalStateException.class, handle::destroy);
+        AdError error = AdError.create(0, "show failed", Optional.empty());
+        ad.callback.failed(error);
+        handle
+            .events()
+            .test()
+            .assertValueAt(1, event -> ((AdShowFailed) event).error().equals(error));
+        handle.destroy();
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void destroyingReadyAdTwiceReleasesItOnce() {
+      FullscreenHandle handle = load(ApplicationProvider.getApplicationContext());
+      handle.destroy();
+      handle.destroy();
+      assertEquals(1, ad.releases);
+      assertThrows(IllegalStateException.class, handle::show);
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+    }
+
+    @Test
+    public void destroyingDuringLoadSuppressesLateEvents() {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      handle.load(request);
+      handle.destroy();
+      sdk.loads.get(0).loaded(ad);
+      sdk.loads.get(0).failed(AdError.create(1, "offline", Optional.empty()));
+      handle.events().test().assertNoValues();
     }
   }
 
