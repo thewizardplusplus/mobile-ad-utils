@@ -28,18 +28,27 @@ public final class AdsPlugin {
   /** Creates an uninitialized plugin on the Android main thread. */
   @MainThread
   public AdsPlugin(@NonNull PluginOptions options) {
-    this(options, new YandexSdkAdapter());
+    this(options, new YandexSdkAdapter(), applicationActivities(options));
   }
 
   @MainThread
-  AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
+  AdsPlugin(
+      @NonNull PluginOptions options,
+      @NonNull SdkAdapter sdk,
+      @NonNull ResumedActivities activities) {
     ThreadUtils.requireMainThread("AdsPlugin()");
     this.options = Objects.requireNonNull(options, "options");
     this.sdk = Objects.requireNonNull(sdk, "sdk");
-    activities =
-        AppInitializer.getInstance(options.applicationContext())
-            .initializeComponent(ActivityTrackingInitializer.class);
+    this.activities = Objects.requireNonNull(activities, "activities");
     scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
+  }
+
+  @NonNull
+  private static ResumedActivities applicationActivities(@NonNull PluginOptions options) {
+    ThreadUtils.requireMainThread("AdsPlugin()");
+    Objects.requireNonNull(options, "options");
+    return AppInitializer.getInstance(options.applicationContext())
+        .initializeComponent(ActivityTrackingInitializer.class);
   }
 
   /** Starts initialization once, accepting subsequent calls with identical privacy settings. */

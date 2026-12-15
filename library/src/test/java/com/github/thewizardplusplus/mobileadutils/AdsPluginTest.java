@@ -9,7 +9,6 @@ import static org.junit.Assert.assertThrows;
 import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
-import androidx.startup.AppInitializer;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
@@ -28,7 +27,6 @@ import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.experimental.runners.Enclosed;
 import org.junit.runner.RunWith;
@@ -36,7 +34,6 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
-import org.robolectric.util.ReflectionHelpers;
 
 /** Tests the public plugin API by contract. */
 @RunWith(Enclosed.class)
@@ -111,14 +108,14 @@ public final class AdsPluginTest {
   @Config(sdk = 36)
   public static class Initialization {
     private final RecordingSdk sdk = new RecordingSdk();
-    private final AdsPlugin plugin = new AdsPlugin(options().build(), sdk);
+    private final AdsPlugin plugin = new AdsPlugin(options().build(), sdk, new ResumedActivities());
 
     @Test
     public void firstInitializeCallsSdkOnceWithApplicationContextAndPrivacySettings() {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         Activity activity = host.get();
         PluginOptions options = PluginOptions.builder().setContext(activity).build();
-        AdsPlugin activityPlugin = new AdsPlugin(options, sdk);
+        AdsPlugin activityPlugin = new AdsPlugin(options, sdk, new ResumedActivities());
 
         activityPlugin.initialize(DENIED);
 
@@ -164,7 +161,10 @@ public final class AdsPluginTest {
   public static class InterstitialLoading {
     private final RecordingSdk sdk = new RecordingSdk();
     private final AdsPlugin plugin =
-        new AdsPlugin(options().setEventScheduler(Schedulers.trampoline()).build(), sdk);
+        new AdsPlugin(
+            options().setEventScheduler(Schedulers.trampoline()).build(),
+            sdk,
+            new ResumedActivities());
     private final AdRequest request = AdRequest.builder().setAdUnitId("test").build();
 
     @Test
@@ -247,13 +247,8 @@ public final class AdsPluginTest {
     private final RecordingSdk.RecordingAd ad = new RecordingSdk.RecordingAd();
     private final AdRequest request = AdRequest.builder().setAdUnitId("test").build();
 
-    /** Mirrors process startup for each fresh Robolectric application. */
-    @Before
-    public void startActivityTracking() {
-      ReflectionHelpers.setStaticField(AppInitializer.class, "sInstance", null);
-      AppInitializer.getInstance(ApplicationProvider.getApplicationContext())
-          .initializeComponent(ActivityTrackingInitializer.class);
-    }
+    private final ResumedActivities activities =
+        new ActivityTrackingInitializer().create(ApplicationProvider.getApplicationContext());
 
     private FullscreenHandle createHandle(Context context) {
       PluginOptions settings =
@@ -261,7 +256,7 @@ public final class AdsPluginTest {
               .setContext(context)
               .setEventScheduler(Schedulers.trampoline())
               .build();
-      AdsPlugin plugin = new AdsPlugin(settings, sdk);
+      AdsPlugin plugin = new AdsPlugin(settings, sdk, activities);
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
       return plugin.createInterstitial();
@@ -362,7 +357,7 @@ public final class AdsPluginTest {
     private final RecordingSdk sdk = new RecordingSdk();
     private final TestScheduler scheduler = new TestScheduler();
     private final AdsPlugin plugin =
-        new AdsPlugin(options().setEventScheduler(scheduler).build(), sdk);
+        new AdsPlugin(options().setEventScheduler(scheduler).build(), sdk, new ResumedActivities());
 
     private TestSubscriber<AdEvent> subscribeImmediately() {
       return plugin.events(Schedulers.trampoline()).test();
