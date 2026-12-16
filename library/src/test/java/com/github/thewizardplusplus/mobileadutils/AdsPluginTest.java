@@ -19,6 +19,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
+import com.yandex.mobile.ads.common.AdRequestError;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
@@ -204,15 +205,32 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void loadErrorWithoutSdkUnitIdDoesNotInventOne() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+          .onAdFailedToLoad(new AdRequestError(3, "no fill"));
+      AdError expected = AdError.create(3, "no fill", Optional.empty());
+      handle
+          .events()
+          .ofType(AdLoadFailed.class)
+          .test()
+          .assertValue(event -> event.error().equals(expected));
+    }
+
+    @Test
     public void failedLoadCanBeRetriedSuccessfully() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
       FullscreenHandle handle = plugin.createInterstitial();
       handle.load(request);
-      AdError error = AdError.create(7, "offline", Optional.of("test"));
-      sdk.loads.get(0).failed(error);
+      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+          .onAdFailedToLoad(new AdRequestError(7, "offline", "test"));
       handle.load(request);
       sdk.loads.get(1).loaded(new RecordingSdk.RecordingAd());
+      AdError error = AdError.create(7, "offline", Optional.of("test"));
       handle
           .events()
           .test()
@@ -385,7 +403,7 @@ public final class AdsPluginTest {
         assertSame(host.get(), ad.host);
         assertThrows(IllegalStateException.class, handle::destroy);
         AdError error = AdError.create(0, "show failed", Optional.empty());
-        ad.callback.failed(error);
+        YandexSdkAdapter.showListener(ad.callback).onAdFailedToShow(() -> "show failed");
         handle
             .events()
             .test()

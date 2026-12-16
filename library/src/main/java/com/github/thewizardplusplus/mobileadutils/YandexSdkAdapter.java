@@ -24,7 +24,6 @@ final class YandexSdkAdapter implements SdkAdapter {
       @Override
       public void load(@NonNull AdRequest request, @NonNull LoadCallback callback) {
         Objects.requireNonNull(request, "request");
-        Objects.requireNonNull(callback, "callback");
         var builder = new com.yandex.mobile.ads.common.AdRequest.Builder(request.adUnitId());
         request
             .targeting()
@@ -42,26 +41,27 @@ final class YandexSdkAdapter implements SdkAdapter {
                   targeting.location().ifPresent(sdkTargeting::setLocation);
                   builder.setTargeting(sdkTargeting.build());
                 });
-        new InterstitialAdLoader(context)
-            .loadAd(
-                builder.build(),
-                new InterstitialAdLoadListener() {
-                  @Override
-                  public void onAdLoaded(@NonNull InterstitialAd loaded) {
-                    Objects.requireNonNull(loaded, "loaded");
-                    callback.loaded(new YandexInterstitial(loaded));
-                  }
+        new InterstitialAdLoader(context).loadAd(builder.build(), loadListener(callback));
+      }
+    };
+  }
 
-                  @Override
-                  public void onAdFailedToLoad(@NonNull AdRequestError error) {
-                    Objects.requireNonNull(error, "error");
-                    callback.failed(
-                        AdError.create(
-                            error.getCode(),
-                            error.getDescription(),
-                            Optional.ofNullable(error.getAdUnitId())));
-                  }
-                });
+  @NonNull
+  static InterstitialAdLoadListener loadListener(@NonNull LoadCallback callback) {
+    Objects.requireNonNull(callback, "callback");
+    return new InterstitialAdLoadListener() {
+      @Override
+      public void onAdLoaded(@NonNull InterstitialAd loaded) {
+        Objects.requireNonNull(loaded, "loaded");
+        callback.loaded(new YandexInterstitial(loaded));
+      }
+
+      @Override
+      public void onAdFailedToLoad(@NonNull AdRequestError error) {
+        Objects.requireNonNull(error, "error");
+        callback.failed(
+            AdError.create(
+                error.getCode(), error.getDescription(), Optional.ofNullable(error.getAdUnitId())));
       }
     };
   }
