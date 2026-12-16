@@ -23,27 +23,33 @@ final class YandexSdkAdapter implements SdkAdapter {
 
       @Override
       public void load(@NonNull AdRequest request, @NonNull LoadCallback callback) {
-        Objects.requireNonNull(request, "request");
-        var builder = new com.yandex.mobile.ads.common.AdRequest.Builder(request.adUnitId());
-        request
-            .targeting()
-            .ifPresent(
-                targeting -> {
-                  var sdkTargeting = new com.yandex.mobile.ads.common.AdTargeting.Builder();
-                  targeting.age().ifPresent(age -> sdkTargeting.setAge(age.toString()));
-                  targeting
-                      .gender()
-                      .ifPresent(
-                          gender ->
-                              sdkTargeting.setGender(gender == Gender.MALE ? "male" : "female"));
-                  targeting.contextQuery().ifPresent(sdkTargeting::setContextQuery);
-                  targeting.contextTags().ifPresent(sdkTargeting::setContextTags);
-                  targeting.location().ifPresent(sdkTargeting::setLocation);
-                  builder.setTargeting(sdkTargeting.build());
-                });
-        new InterstitialAdLoader(context).loadAd(builder.build(), loadListener(callback));
+        var sdkRequest = toSdkRequest(request);
+        var listener = loadListener(callback);
+        new InterstitialAdLoader(context).loadAd(sdkRequest, listener);
       }
     };
+  }
+
+  @NonNull
+  static com.yandex.mobile.ads.common.AdRequest toSdkRequest(@NonNull AdRequest request) {
+    Objects.requireNonNull(request, "request");
+    var builder = new com.yandex.mobile.ads.common.AdRequest.Builder(request.adUnitId());
+    request
+        .targeting()
+        .ifPresent(
+            targeting -> {
+              var sdkTargeting = new com.yandex.mobile.ads.common.AdTargeting.Builder();
+              targeting.age().ifPresent(age -> sdkTargeting.setAge(age.toString()));
+              targeting
+                  .gender()
+                  .ifPresent(
+                      gender -> sdkTargeting.setGender(gender == Gender.MALE ? "male" : "female"));
+              targeting.contextQuery().ifPresent(sdkTargeting::setContextQuery);
+              targeting.contextTags().ifPresent(sdkTargeting::setContextTags);
+              targeting.location().ifPresent(sdkTargeting::setLocation);
+              builder.setTargeting(sdkTargeting.build());
+            });
+    return builder.build();
   }
 
   @NonNull
