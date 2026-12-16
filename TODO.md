@@ -42,10 +42,7 @@ Implement `show()` using the resumed activity, handle show and dismissal callbac
 
 **Verify:** On the emulator, run the full sequence from initialization through `AdLoaded`, `AdShown`, and `AdDismissed`. In Robolectric, verify that showing before loading throws `IllegalStateException` and that showing a loaded ad without a resumed activity emits `AdShowFailed`.
 
-Follow up on the remaining [fullscreen API](docs/fullscreen_ads_api.md) behavior in small pull requests:
-
-- Publish `AdClicked` and `AdImpression` and preserve available impression JSON.
-- Verify SDK error details and targeting conversion against the real adapter. Robolectric covers late load callbacks after destruction.
+**[Fullscreen API](docs/fullscreen_ads_api.md) follow-up complete.** Robolectric tests exercise the Yandex adapter's listeners and request conversion. They verify repeated clicks, impressions with and without original ILRD JSON, replay, load and show error details, and full, partial, and omitted targeting. They also cover late callbacks after destruction.
 
 ## 6. Support rewarded ads
 
