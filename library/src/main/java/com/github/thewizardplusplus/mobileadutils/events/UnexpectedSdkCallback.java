@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.AdEvent;
 import com.google.auto.value.AutoValue;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,6 +25,9 @@ public abstract class UnexpectedSdkCallback extends AdEvent {
       @NonNull String callbackName,
       @NonNull Optional<UUID> adInstanceId,
       @NonNull Optional<UUID> operationId) {
+    Objects.requireNonNull(callbackName, "callbackName");
+    Objects.requireNonNull(adInstanceId, "adInstanceId");
+    Objects.requireNonNull(operationId, "operationId");
     return new AutoValue_UnexpectedSdkCallback(
         UUID.randomUUID(), adInstanceId, Instant.now(), callbackName, operationId);
   }

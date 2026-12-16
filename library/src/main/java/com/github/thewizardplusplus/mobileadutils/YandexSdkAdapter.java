@@ -1,12 +1,17 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import com.yandex.mobile.ads.common.AdRequestError;
+import com.yandex.mobile.ads.common.ImpressionData;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.interstitial.InterstitialAd;
+import com.yandex.mobile.ads.interstitial.InterstitialAdEventListener;
 import com.yandex.mobile.ads.interstitial.InterstitialAdLoadListener;
 import com.yandex.mobile.ads.interstitial.InterstitialAdLoader;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Applies the host's privacy choices before starting Yandex Mobile Ads. */
@@ -14,12 +19,13 @@ final class YandexSdkAdapter implements SdkAdapter {
   @Override
   @NonNull
   public Interstitial createInterstitial(@NonNull Context context) {
+    Objects.requireNonNull(context, "context");
     return new Interstitial() {
-      final InterstitialAdLoader loader = new InterstitialAdLoader(context);
-      Optional<InterstitialAd> ad = Optional.empty();
 
       @Override
       public void load(@NonNull AdRequest request, @NonNull LoadCallback callback) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(callback, "callback");
         var builder = new com.yandex.mobile.ads.common.AdRequest.Builder(request.adUnitId());
         request
             .targeting()
@@ -37,31 +43,80 @@ final class YandexSdkAdapter implements SdkAdapter {
                   targeting.location().ifPresent(sdkTargeting::setLocation);
                   builder.setTargeting(sdkTargeting.build());
                 });
-        loader.loadAd(
-            builder.build(),
-            new InterstitialAdLoadListener() {
-              @Override
-              public void onAdLoaded(@NonNull InterstitialAd loaded) {
-                ad = Optional.of(loaded);
-                callback.loaded();
-              }
+        new InterstitialAdLoader(context)
+            .loadAd(
+                builder.build(),
+                new InterstitialAdLoadListener() {
+                  @Override
+                  public void onAdLoaded(@NonNull InterstitialAd loaded) {
+                    Objects.requireNonNull(loaded, "loaded");
+                    callback.loaded(new YandexInterstitial(loaded));
+                  }
 
-              @Override
-              public void onAdFailedToLoad(@NonNull AdRequestError error) {
-                callback.failed(
-                    AdError.create(
-                        error.getCode(),
-                        error.getDescription(),
-                        Optional.ofNullable(error.getAdUnitId())));
-              }
-            });
+                  @Override
+                  public void onAdFailedToLoad(@NonNull AdRequestError error) {
+                    Objects.requireNonNull(error, "error");
+                    callback.failed(
+                        AdError.create(
+                            error.getCode(),
+                            error.getDescription(),
+                            Optional.ofNullable(error.getAdUnitId())));
+                  }
+                });
       }
     };
+  }
+
+  private static final class YandexInterstitial implements LoadedInterstitial {
+    private final InterstitialAd ad;
+
+    YandexInterstitial(@NonNull InterstitialAd ad) {
+      this.ad = Objects.requireNonNull(ad, "ad");
+    }
+
+    @Override
+    public void show(@NonNull Activity activity, @NonNull ShowCallback callback) {
+      Objects.requireNonNull(activity, "activity");
+      Objects.requireNonNull(callback, "callback");
+      ad.setAdEventListener(
+          new InterstitialAdEventListener() {
+            @Override
+            public void onAdShown() {
+              callback.shown();
+            }
+
+            @Override
+            public void onAdDismissed() {
+              callback.dismissed();
+            }
+
+            @Override
+            public void onAdFailedToShow(@NonNull com.yandex.mobile.ads.common.AdError error) {
+              Objects.requireNonNull(error, "error");
+              callback.failed(AdError.create(0, error.getDescription(), Optional.empty()));
+            }
+
+            @Override
+            public void onAdClicked() {}
+
+            @Override
+            public void onAdImpression(@Nullable ImpressionData data) {}
+          });
+      ad.show(activity);
+    }
+
+    @Override
+    public void release() {
+      ad.setAdEventListener(null);
+    }
   }
 
   @Override
   public void initialize(
       @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized) {
+    Objects.requireNonNull(context, "context");
+    Objects.requireNonNull(privacy, "privacy");
+    Objects.requireNonNull(onInitialized, "onInitialized");
     YandexAds.setUserConsent(privacy.userConsent() == ConsentStatus.GRANTED);
     YandexAds.setAgeRestricted(privacy.ageRestricted());
     YandexAds.setLocationTracking(privacy.locationTracking());

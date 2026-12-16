@@ -6,6 +6,7 @@ import com.google.auto.value.AutoValue;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Immutable snapshot of targeting supplied by the host. */
@@ -60,6 +61,7 @@ public abstract class AdTargeting {
     /** Sets the optional contextTags. */
     @NonNull
     public Builder setContextTags(@NonNull List<String> value) {
+      Objects.requireNonNull(value, "value");
       return setContextTags(Optional.of(Collections.unmodifiableList(new ArrayList<>(value))));
     }
 
@@ -69,6 +71,7 @@ public abstract class AdTargeting {
     /** Sets the optional location. */
     @NonNull
     public Builder setLocation(@NonNull Location value) {
+      Objects.requireNonNull(value, "value");
       return setStoredLocation(new Location(value));
     }
 

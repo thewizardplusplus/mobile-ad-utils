@@ -36,11 +36,16 @@ Implement `createInterstitial()`, `AdRequest`, and `load()`. Expose load events 
 
 ## 5. Show and dismiss an interstitial
 
+**Status:** Complete. Robolectric verified show preconditions, failure without a resumed activity, and resource cleanup. The [emulator smoke test](https://github.com/thewizardplusplus/mobile-ad-utils/actions/runs/48277059511) observed `SdkInitialized`, `AdLoaded`, `AdShown`, and `AdDismissed` in order with the real Yandex SDK.
+
 Implement `show()` using the resumed activity, handle show and dismissal callbacks, and implement `destroy()`.
 
 **Verify:** On the emulator, run the full sequence from initialization through `AdLoaded`, `AdShown`, and `AdDismissed`. In Robolectric, verify that showing before loading throws `IllegalStateException` and that showing a loaded ad without a resumed activity emits `AdShowFailed`.
 
-After this milestone, review clicks, impressions, error details, targeting, and destruction during loading against the [fullscreen specification](docs/fullscreen_ads_api.md). Track outstanding behavior in small follow-up pull requests.
+Follow up on the remaining [fullscreen API](docs/fullscreen_ads_api.md) behavior in small pull requests:
+
+- Publish `AdClicked` and `AdImpression` and preserve available impression JSON.
+- Verify SDK error details and targeting conversion against the real adapter. Robolectric covers late load callbacks after destruction.
 
 ## 6. Support rewarded ads
 

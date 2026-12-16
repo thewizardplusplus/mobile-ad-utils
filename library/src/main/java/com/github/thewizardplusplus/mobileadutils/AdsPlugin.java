@@ -2,6 +2,7 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.startup.AppInitializer;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
@@ -17,6 +18,7 @@ import java.util.Optional;
 public final class AdsPlugin {
   private final PluginOptions options;
   private final SdkAdapter sdk;
+  private final ResumedActivities activities;
   private final Scheduler scheduler;
   private final FlowableProcessor<AdEvent> source =
       ReplayProcessor.<AdEvent>create().toSerialized();
@@ -26,15 +28,27 @@ public final class AdsPlugin {
   /** Creates an uninitialized plugin on the Android main thread. */
   @MainThread
   public AdsPlugin(@NonNull PluginOptions options) {
-    this(options, new YandexSdkAdapter());
+    this(options, new YandexSdkAdapter(), applicationActivities(options));
   }
 
   @MainThread
-  AdsPlugin(@NonNull PluginOptions options, @NonNull SdkAdapter sdk) {
+  AdsPlugin(
+      @NonNull PluginOptions options,
+      @NonNull SdkAdapter sdk,
+      @NonNull ResumedActivities activities) {
     ThreadUtils.requireMainThread("AdsPlugin()");
     this.options = Objects.requireNonNull(options, "options");
     this.sdk = Objects.requireNonNull(sdk, "sdk");
+    this.activities = Objects.requireNonNull(activities, "activities");
     scheduler = options.eventScheduler().orElseGet(AndroidSchedulers::mainThread);
+  }
+
+  @NonNull
+  private static ResumedActivities applicationActivities(@NonNull PluginOptions options) {
+    ThreadUtils.requireMainThread("AdsPlugin()");
+    Objects.requireNonNull(options, "options");
+    return AppInitializer.getInstance(options.applicationContext())
+        .initializeComponent(ActivityTrackingInitializer.class);
   }
 
   /** Starts initialization once, accepting subsequent calls with identical privacy settings. */
@@ -83,6 +97,7 @@ public final class AdsPlugin {
         source,
         scheduler,
         sdk.createInterstitial(options.applicationContext()),
+        () -> activities.current(options.hostActivity()),
         privacy.get().locationTracking());
   }
 
