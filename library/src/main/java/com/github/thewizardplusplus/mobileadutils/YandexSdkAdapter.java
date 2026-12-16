@@ -5,7 +5,6 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.yandex.mobile.ads.common.AdRequestError;
-import com.yandex.mobile.ads.common.ImpressionData;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.interstitial.InterstitialAd;
 import com.yandex.mobile.ads.interstitial.InterstitialAdEventListener;
@@ -67,6 +66,41 @@ final class YandexSdkAdapter implements SdkAdapter {
     };
   }
 
+  @NonNull
+  static InterstitialAdEventListener showListener(@NonNull ShowCallback callback) {
+    Objects.requireNonNull(callback, "callback");
+    return new InterstitialAdEventListener() {
+      @Override
+      public void onAdShown() {
+        callback.shown();
+      }
+
+      @Override
+      public void onAdDismissed() {
+        callback.dismissed();
+      }
+
+      @Override
+      public void onAdFailedToShow(@NonNull com.yandex.mobile.ads.common.AdError error) {
+        Objects.requireNonNull(error, "error");
+        callback.failed(AdError.create(0, error.getDescription(), Optional.empty()));
+      }
+
+      @Override
+      public void onAdClicked() {
+        callback.clicked();
+      }
+
+      @Override
+      public void onAdImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
+        callback.impression(
+            Optional.ofNullable(data)
+                .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
+                .map(ImpressionData::create));
+      }
+    };
+  }
+
   private static final class YandexInterstitial implements LoadedInterstitial {
     private final InterstitialAd ad;
 
@@ -77,31 +111,7 @@ final class YandexSdkAdapter implements SdkAdapter {
     @Override
     public void show(@NonNull Activity activity, @NonNull ShowCallback callback) {
       Objects.requireNonNull(activity, "activity");
-      Objects.requireNonNull(callback, "callback");
-      ad.setAdEventListener(
-          new InterstitialAdEventListener() {
-            @Override
-            public void onAdShown() {
-              callback.shown();
-            }
-
-            @Override
-            public void onAdDismissed() {
-              callback.dismissed();
-            }
-
-            @Override
-            public void onAdFailedToShow(@NonNull com.yandex.mobile.ads.common.AdError error) {
-              Objects.requireNonNull(error, "error");
-              callback.failed(AdError.create(0, error.getDescription(), Optional.empty()));
-            }
-
-            @Override
-            public void onAdClicked() {}
-
-            @Override
-            public void onAdImpression(@Nullable ImpressionData data) {}
-          });
+      ad.setAdEventListener(showListener(callback));
       ad.show(activity);
     }
 

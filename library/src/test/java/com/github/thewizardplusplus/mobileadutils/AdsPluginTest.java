@@ -10,7 +10,9 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
+import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
@@ -308,6 +310,70 @@ public final class AdsPluginTest {
             .assertValueAt(1, AdShown.class::isInstance)
             .assertValueAt(2, AdDismissed.class::isInstance);
         assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void sdkClicksArePublishedIndividuallyUntilDismissal() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        listener.onAdShown();
+        listener.onAdClicked();
+        listener.onAdClicked();
+        listener.onAdDismissed();
+        listener.onAdClicked();
+        handle.destroy();
+        listener.onAdClicked();
+        listener.onAdImpression(null);
+        var events =
+            handle
+                .events()
+                .test()
+                .assertValueCount(6)
+                .assertValueAt(2, AdClicked.class::isInstance)
+                .assertValueAt(3, AdClicked.class::isInstance)
+                .assertValueAt(4, AdDismissed.class::isInstance)
+                .assertValueAt(5, UnexpectedSdkCallback.class::isInstance)
+                .values();
+        assertNotEquals(events.get(2).eventId(), events.get(3).eventId());
+      }
+    }
+
+    @Test
+    public void impressionSnapshotsOriginalJsonAndReplaysTheSameEvent() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        final var live = handle.events().ofType(AdImpression.class).test();
+        String json = "{ \"revenue\": 0.0100 }";
+        StringBuilder raw = new StringBuilder(json);
+        listener.onAdImpression(raw::toString);
+        raw.setLength(0);
+        listener.onAdShown();
+        listener.onAdDismissed();
+        AdImpression event = live.assertValueCount(1).values().get(0);
+        assertEquals(json, event.data().get().rawData());
+        handle.events().ofType(AdImpression.class).test().assertValue(event);
+      }
+    }
+
+    @Test
+    public void missingSdkImpressionDataStillProducesAnEvent() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        listener.onAdShown();
+        listener.onAdImpression(null);
+        listener.onAdDismissed();
+        handle
+            .events()
+            .ofType(AdImpression.class)
+            .test()
+            .assertValue(event -> !event.data().isPresent());
       }
     }
 

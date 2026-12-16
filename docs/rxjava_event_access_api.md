@@ -65,7 +65,7 @@ This specification defines RxJava 3 access to the plugin events previously defin
 - `AdClicked`
   - The SDK registered a click for the originating handle.
 - `AdImpression`
-  - `Optional<ImpressionData> data` — optional; preserves available original ILRD JSON.
+  - `Optional<ImpressionData> data` — optional; `ImpressionData.rawData()` returns the original ILRD JSON.
   - Represents an SDK-registered impression, not exact display start, viewing completion, or a user profile.
 - `RewardEarned`
   - `Reward reward` — immutable copied values: `int amount`, `String type`.
@@ -115,6 +115,8 @@ The plugin and every `BannerHandle` and `FullscreenHandle` expose:
 - `observeOn` may buffer events per subscription; a shared history does not imply zero additional queues.
 
 ## Callback multiplicity
+
+Each SDK click or impression notification during an active show attempt produces its own event. Neither notification completes the attempt.
 
 Specify the scope of each callback when adding an event. Initialization completes once per plugin instance, a reward is earned at most once per rewarded handle, and a load attempt has one terminal outcome. A retry or a banner refresh can legitimately produce another load event.
 

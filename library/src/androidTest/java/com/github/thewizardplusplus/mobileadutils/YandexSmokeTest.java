@@ -8,7 +8,9 @@ import android.app.Instrumentation;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
@@ -50,7 +52,12 @@ public final class YandexSmokeTest {
           activity -> {
             FullscreenHandle handle = instance.get().createInterstitial();
             interstitial.set(handle);
-            subscriptions.add(handle.events().take(3).subscribe(events::add));
+            subscriptions.add(
+                handle
+                    .events()
+                    .filter(event -> !(event instanceof AdClicked || event instanceof AdImpression))
+                    .take(3)
+                    .subscribe(events::add));
             handle.load(AdRequest.builder().setAdUnitId("demo-interstitial-yandex").build());
           });
       AdEvent loaded = events.poll(90, TimeUnit.SECONDS);
