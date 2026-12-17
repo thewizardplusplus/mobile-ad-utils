@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.yandex.mobile.ads.common.AdRequestError;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.interstitial.InterstitialAd;

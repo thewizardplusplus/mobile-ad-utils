@@ -65,7 +65,7 @@ This specification defines RxJava 3 access to the plugin events previously defin
 - `AdClicked`
   - The SDK registered a click for the originating handle.
 - `AdImpression`
-  - `Optional<ImpressionData> data` — optional; `ImpressionData.rawData()` returns the original ILRD JSON.
+  - `Optional<AdImpression.ImpressionData> data` — optional; `AdImpression.ImpressionData.rawData()` returns the original ILRD JSON.
   - Represents an SDK-registered impression, not exact display start, viewing completion, or a user profile.
 - `RewardEarned`
   - `Reward reward` — immutable copied values: `int amount`, `String type`.

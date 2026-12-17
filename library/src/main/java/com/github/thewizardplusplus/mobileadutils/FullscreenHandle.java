@@ -7,6 +7,7 @@ import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;

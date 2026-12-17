@@ -3,6 +3,7 @@ package com.github.thewizardplusplus.mobileadutils;
 import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import java.util.Optional;
 
 /** Boundary for SDK initialization and its asynchronous completion callback. */
