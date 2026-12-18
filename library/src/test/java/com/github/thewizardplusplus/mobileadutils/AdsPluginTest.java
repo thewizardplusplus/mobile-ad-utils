@@ -17,6 +17,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import com.yandex.mobile.ads.common.AdRequestError;
@@ -54,6 +55,21 @@ public final class AdsPluginTest {
 
   private static PluginOptions.Builder options() {
     return PluginOptions.builder().setContext(ApplicationProvider.getApplicationContext());
+  }
+
+  private static void race(Runnable callback) throws Exception {
+    CyclicBarrier start = new CyclicBarrier(2);
+    FutureTask<Void> worker =
+        new FutureTask<>(
+            () -> {
+              start.await(5, TimeUnit.SECONDS);
+              callback.run();
+              return null;
+            });
+    new Thread(worker).start();
+    start.await(5, TimeUnit.SECONDS);
+    callback.run();
+    worker.get(5, TimeUnit.SECONDS);
   }
 
   private static final class RecordingSdk implements SdkAdapter {
@@ -264,6 +280,153 @@ public final class AdsPluginTest {
         assertEquals(preferred, activities.current(preferred));
         first.get().finish();
         assertEquals(Optional.of(second.get()), activities.current(preferred));
+      }
+    }
+  }
+
+  /** Reward eligibility and replay across single-use handles. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36)
+  public static class RewardedPresentation {
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final ResumedActivities activities = new ResumedActivities();
+    private final AdsPlugin plugin =
+        new AdsPlugin(
+            options().setEventScheduler(Schedulers.trampoline()).build(), sdk, activities);
+    private final Reward coins = Reward.create(10, "coins");
+
+    private FullscreenHandle show(RecordingSdk.RecordingAd ad) {
+      FullscreenHandle handle = plugin.createRewarded();
+      handle.load(AdRequest.builder().setAdUnitId("rewarded").build());
+      sdk.rewardedLoads.get(sdk.rewardedLoads.size() - 1).loaded(ad);
+      handle.show();
+      ad.callback.shown();
+      return handle;
+    }
+
+    private void initialize(Activity host) {
+      activities.onActivityResumed(host);
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+    }
+
+    @Test
+    public void creationWhileInitializationIsPendingThrows() {
+      plugin.initialize(GRANTED);
+      assertThrows(IllegalStateException.class, plugin::createRewarded);
+    }
+
+    @Test
+    public void dismissalWithoutConfirmationReleasesAdWithoutReward() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        ad.callback.dismissed();
+
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(0, AdLoaded.class::isInstance)
+            .assertValueAt(1, AdShown.class::isInstance)
+            .assertValueAt(2, AdDismissed.class::isInstance);
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void sdkConfirmationCopiesRewardForEachHandle() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var rewards = plugin.events().ofType(RewardEarned.class).test();
+        for (int i = 0; i < 2; i++) {
+          var ad = new RecordingSdk.RecordingAd();
+          FullscreenHandle handle = show(ad);
+          new YandexSdkAdapter.ShowListener(ad.callback)
+              .onRewarded(
+                  new com.yandex.mobile.ads.rewarded.Reward() {
+                    @Override
+                    public int getAmount() {
+                      return 10;
+                    }
+
+                    @Override
+                    @NonNull
+                    public String getType() {
+                      return "coins";
+                    }
+                  });
+          ad.callback.dismissed();
+          handle
+              .events()
+              .ofType(RewardEarned.class)
+              .test()
+              .assertValue(event -> event.reward().equals(coins));
+        }
+        rewards.assertValueCount(2);
+        assertNotEquals(
+            rewards.values().get(0).adInstanceId(), rewards.values().get(1).adInstanceId());
+      }
+    }
+
+    @Test
+    public void eachDuplicateProducesOneDiagnosticAndReplayPreservesAllIds() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        final var events = handle.events().test();
+        ad.callback.rewarded(coins);
+        ad.callback.rewarded(Reward.create(20, "gems"));
+        ad.callback.dismissed();
+        ad.callback.rewarded(coins);
+
+        events
+            .assertValueCount(6)
+            .assertValueAt(2, event -> ((RewardEarned) event).reward().equals(coins))
+            .assertValueAt(4, AdDismissed.class::isInstance)
+            .assertNoErrors()
+            .assertNotComplete();
+        var history = events.values();
+        for (int index : new int[] {3, 5}) {
+          var diagnostic = (UnexpectedSdkCallback) history.get(index);
+          assertEquals("onRewarded", diagnostic.callbackName());
+          assertEquals(history.get(0).adInstanceId(), diagnostic.adInstanceId());
+        }
+        assertEquals(6, history.stream().map(AdEvent::eventId).distinct().count());
+        handle.events().test().assertValueSequence(history);
+      }
+    }
+
+    @Test
+    public void simultaneousConfirmationsPublishRewardBeforeDiagnostic() throws Exception {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        race(() -> ad.callback.rewarded(coins));
+        ad.callback.dismissed();
+        handle
+            .events()
+            .test()
+            .assertValueCount(5)
+            .assertValueAt(2, RewardEarned.class::isInstance)
+            .assertValueAt(3, UnexpectedSdkCallback.class::isInstance)
+            .assertValueAt(4, AdDismissed.class::isInstance);
+      }
+    }
+
+    @Test
+    public void rewardAfterDestructionIsIgnored() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        ad.callback.dismissed();
+        handle.destroy();
+        ad.callback.rewarded(coins);
+        handle.events().test().assertValueCount(3);
       }
     }
   }
@@ -525,18 +688,7 @@ public final class AdsPluginTest {
     @Test
     public void concurrentCallbacksPublishSuccessBeforeTheDiagnostic() throws Exception {
       plugin.initialize(GRANTED);
-      CyclicBarrier start = new CyclicBarrier(2);
-      FutureTask<Void> worker =
-          new FutureTask<>(
-              () -> {
-                start.await(5, TimeUnit.SECONDS);
-                sdk.completeInitialization();
-                return null;
-              });
-      new Thread(worker).start();
-      start.await(5, TimeUnit.SECONDS);
-      sdk.completeInitialization();
-      worker.get(5, TimeUnit.SECONDS);
+      race(sdk::completeInitialization);
       subscribeImmediately()
           .assertValueCount(2)
           .assertValueAt(0, SdkInitialized.class::isInstance)
