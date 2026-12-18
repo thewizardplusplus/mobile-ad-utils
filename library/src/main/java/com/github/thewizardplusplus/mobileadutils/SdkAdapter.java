@@ -27,6 +27,8 @@ interface SdkAdapter {
 
     void impression(@NonNull Optional<ImpressionData> data);
 
+    void rewarded(@NonNull Reward reward);
+
     void dismissed();
 
     void failed(@NonNull AdError error);
@@ -38,6 +40,9 @@ interface SdkAdapter {
 
   @NonNull
   FullscreenLoader createInterstitial(@NonNull Context context);
+
+  @NonNull
+  FullscreenLoader createRewarded(@NonNull Context context);
 
   void initialize(
       @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized);

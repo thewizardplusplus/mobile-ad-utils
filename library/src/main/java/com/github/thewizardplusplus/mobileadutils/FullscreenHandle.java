@@ -12,6 +12,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
@@ -128,6 +129,8 @@ public final class FullscreenHandle {
             new SdkAdapter.ShowCallback() {
               private final UUID operationId = UUID.randomUUID();
 
+              private boolean earned;
+
               private void unexpected(@NonNull String name) {
                 Objects.requireNonNull(name, "name");
                 if (state != State.DESTROYED) {
@@ -164,6 +167,17 @@ public final class FullscreenHandle {
                   return;
                 }
                 source.onNext(AdImpression.create(id, data));
+              }
+
+              @Override
+              public synchronized void rewarded(@NonNull Reward reward) {
+                Objects.requireNonNull(reward, "reward");
+                if (earned || (state != State.SHOWING && state != State.SHOWN)) {
+                  unexpected("onRewarded");
+                  return;
+                }
+                earned = true;
+                source.onNext(RewardEarned.create(id, reward));
               }
 
               @Override

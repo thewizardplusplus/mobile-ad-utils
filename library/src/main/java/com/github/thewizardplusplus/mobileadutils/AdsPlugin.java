@@ -13,6 +13,7 @@ import io.reactivex.rxjava3.processors.FlowableProcessor;
 import io.reactivex.rxjava3.processors.ReplayProcessor;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Owns SDK initialization and the replay history for one plugin instance. */
 public final class AdsPlugin {
@@ -90,13 +91,26 @@ public final class AdsPlugin {
   @MainThread
   public FullscreenHandle createInterstitial() {
     ThreadUtils.requireMainThread("AdsPlugin.createInterstitial()");
+    return createFullscreen(() -> sdk.createInterstitial(options.applicationContext()));
+  }
+
+  /** Creates a rewarded ad after SDK initialization completes. */
+  @NonNull
+  @MainThread
+  public FullscreenHandle createRewarded() {
+    ThreadUtils.requireMainThread("AdsPlugin.createRewarded()");
+    return createFullscreen(() -> sdk.createRewarded(options.applicationContext()));
+  }
+
+  @NonNull
+  private FullscreenHandle createFullscreen(@NonNull Supplier<SdkAdapter.FullscreenLoader> loader) {
     if (!initialized) {
       throw new IllegalStateException("SDK initialization is incomplete");
     }
     return new FullscreenHandle(
         source,
         scheduler,
-        sdk.createInterstitial(options.applicationContext()),
+        loader.get(),
         () -> activities.current(options.hostActivity()),
         privacy.get().locationTracking());
   }

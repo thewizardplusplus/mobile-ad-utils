@@ -101,6 +101,15 @@ public final class AdsPluginTest {
       };
     }
 
+    private final List<LoadCallback> rewardedLoads = new ArrayList<>();
+
+    @Override
+    @NonNull
+    public FullscreenLoader createRewarded(@NonNull Context context) {
+      Objects.requireNonNull(context, "context");
+      return (request, callback) -> rewardedLoads.add(callback);
+    }
+
     void completeInitialization() {
       calls.get(0).onInitialized().run();
     }
@@ -210,7 +219,7 @@ public final class AdsPluginTest {
       sdk.completeInitialization();
       FullscreenHandle handle = plugin.createInterstitial();
       handle.load(request);
-      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+      new YandexSdkAdapter.LoadListener(sdk.loads.get(0))
           .onAdFailedToLoad(new AdRequestError(3, "no fill"));
       AdError expected = AdError.create(3, "no fill", Optional.empty());
       handle
@@ -226,7 +235,7 @@ public final class AdsPluginTest {
       sdk.completeInitialization();
       FullscreenHandle handle = plugin.createInterstitial();
       handle.load(request);
-      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+      new YandexSdkAdapter.LoadListener(sdk.loads.get(0))
           .onAdFailedToLoad(new AdRequestError(7, "offline", "test"));
       handle.load(request);
       sdk.loads.get(1).loaded(new RecordingSdk.RecordingAd());
@@ -336,7 +345,7 @@ public final class AdsPluginTest {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         FullscreenHandle handle = load(host.get());
         handle.show();
-        var listener = YandexSdkAdapter.showListener(ad.callback);
+        var listener = new YandexSdkAdapter.ShowListener(ad.callback);
         listener.onAdShown();
         listener.onAdClicked();
         listener.onAdClicked();
@@ -364,7 +373,7 @@ public final class AdsPluginTest {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         FullscreenHandle handle = load(host.get());
         handle.show();
-        var listener = YandexSdkAdapter.showListener(ad.callback);
+        var listener = new YandexSdkAdapter.ShowListener(ad.callback);
         final var live = handle.events().ofType(AdImpression.class).test();
         String json = "{ \"revenue\": 0.0100 }";
         StringBuilder raw = new StringBuilder(json);
@@ -383,7 +392,7 @@ public final class AdsPluginTest {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         FullscreenHandle handle = load(host.get());
         handle.show();
-        var listener = YandexSdkAdapter.showListener(ad.callback);
+        var listener = new YandexSdkAdapter.ShowListener(ad.callback);
         listener.onAdShown();
         listener.onAdImpression(null);
         listener.onAdDismissed();
@@ -403,7 +412,7 @@ public final class AdsPluginTest {
         assertSame(host.get(), ad.host);
         assertThrows(IllegalStateException.class, handle::destroy);
         AdError error = AdError.create(0, "show failed", Optional.empty());
-        YandexSdkAdapter.showListener(ad.callback).onAdFailedToShow(() -> "show failed");
+        new YandexSdkAdapter.ShowListener(ad.callback).onAdFailedToShow(() -> "show failed");
         handle
             .events()
             .test()
