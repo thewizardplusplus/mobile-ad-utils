@@ -10,13 +10,16 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
+import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
+import com.yandex.mobile.ads.common.AdRequestError;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
@@ -202,15 +205,32 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void loadErrorWithoutSdkUnitIdDoesNotInventOne() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+          .onAdFailedToLoad(new AdRequestError(3, "no fill"));
+      AdError expected = AdError.create(3, "no fill", Optional.empty());
+      handle
+          .events()
+          .ofType(AdLoadFailed.class)
+          .test()
+          .assertValue(event -> event.error().equals(expected));
+    }
+
+    @Test
     public void failedLoadCanBeRetriedSuccessfully() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
       FullscreenHandle handle = plugin.createInterstitial();
       handle.load(request);
-      AdError error = AdError.create(7, "offline", Optional.of("test"));
-      sdk.loads.get(0).failed(error);
+      YandexSdkAdapter.loadListener(sdk.loads.get(0))
+          .onAdFailedToLoad(new AdRequestError(7, "offline", "test"));
       handle.load(request);
       sdk.loads.get(1).loaded(new RecordingSdk.RecordingAd());
+      AdError error = AdError.create(7, "offline", Optional.of("test"));
       handle
           .events()
           .test()
@@ -312,6 +332,70 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void sdkClicksArePublishedIndividuallyUntilDismissal() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        listener.onAdShown();
+        listener.onAdClicked();
+        listener.onAdClicked();
+        listener.onAdDismissed();
+        listener.onAdClicked();
+        handle.destroy();
+        listener.onAdClicked();
+        listener.onAdImpression(null);
+        var events =
+            handle
+                .events()
+                .test()
+                .assertValueCount(6)
+                .assertValueAt(2, AdClicked.class::isInstance)
+                .assertValueAt(3, AdClicked.class::isInstance)
+                .assertValueAt(4, AdDismissed.class::isInstance)
+                .assertValueAt(5, UnexpectedSdkCallback.class::isInstance)
+                .values();
+        assertNotEquals(events.get(2).eventId(), events.get(3).eventId());
+      }
+    }
+
+    @Test
+    public void impressionSnapshotsOriginalJsonAndReplaysTheSameEvent() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        final var live = handle.events().ofType(AdImpression.class).test();
+        String json = "{ \"revenue\": 0.0100 }";
+        StringBuilder raw = new StringBuilder(json);
+        listener.onAdImpression(raw::toString);
+        raw.setLength(0);
+        listener.onAdShown();
+        listener.onAdDismissed();
+        AdImpression event = live.assertValueCount(1).values().get(0);
+        assertEquals(json, event.data().get().rawData());
+        handle.events().ofType(AdImpression.class).test().assertValue(event);
+      }
+    }
+
+    @Test
+    public void missingSdkImpressionDataStillProducesAnEvent() {
+      try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var listener = YandexSdkAdapter.showListener(ad.callback);
+        listener.onAdShown();
+        listener.onAdImpression(null);
+        listener.onAdDismissed();
+        handle
+            .events()
+            .ofType(AdImpression.class)
+            .test()
+            .assertValue(event -> !event.data().isPresent());
+      }
+    }
+
+    @Test
     public void activeShowRejectsDestructionUntilFailure() {
       FullscreenHandle handle = load(ApplicationProvider.getApplicationContext());
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
@@ -319,7 +403,7 @@ public final class AdsPluginTest {
         assertSame(host.get(), ad.host);
         assertThrows(IllegalStateException.class, handle::destroy);
         AdError error = AdError.create(0, "show failed", Optional.empty());
-        ad.callback.failed(error);
+        YandexSdkAdapter.showListener(ad.callback).onAdFailedToShow(() -> "show failed");
         handle
             .events()
             .test()

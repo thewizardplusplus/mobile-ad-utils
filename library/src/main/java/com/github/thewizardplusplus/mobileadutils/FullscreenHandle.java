@@ -4,7 +4,10 @@ import android.app.Activity;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
+import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
@@ -142,6 +145,25 @@ public final class FullscreenHandle {
                 }
                 state = State.SHOWN;
                 source.onNext(AdShown.create(id));
+              }
+
+              @Override
+              public void clicked() {
+                if (state != State.SHOWING && state != State.SHOWN) {
+                  unexpected("onAdClicked");
+                  return;
+                }
+                source.onNext(AdClicked.create(id));
+              }
+
+              @Override
+              public void impression(@NonNull Optional<ImpressionData> data) {
+                Objects.requireNonNull(data, "data");
+                if (state != State.SHOWING && state != State.SHOWN) {
+                  unexpected("onAdImpression");
+                  return;
+                }
+                source.onNext(AdImpression.create(id, data));
               }
 
               @Override
