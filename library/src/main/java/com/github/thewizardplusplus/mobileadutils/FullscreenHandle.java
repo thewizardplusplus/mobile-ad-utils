@@ -26,10 +26,10 @@ public final class FullscreenHandle {
   private final UUID id = UUID.randomUUID();
   private final FlowableProcessor<AdEvent> source;
   private final Scheduler scheduler;
-  private final SdkAdapter.Interstitial sdk;
+  private final SdkAdapter.FullscreenLoader sdk;
   private final boolean locationTracking;
   private final Supplier<Optional<Activity>> currentActivity;
-  private Optional<SdkAdapter.LoadedInterstitial> ad = Optional.empty();
+  private Optional<SdkAdapter.LoadedAd> ad = Optional.empty();
   private State state = State.IDLE;
 
   private enum State {
@@ -45,7 +45,7 @@ public final class FullscreenHandle {
   FullscreenHandle(
       @NonNull FlowableProcessor<AdEvent> source,
       @NonNull Scheduler scheduler,
-      @NonNull SdkAdapter.Interstitial sdk,
+      @NonNull SdkAdapter.FullscreenLoader sdk,
       @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
     this.source = Objects.requireNonNull(source, "source");
@@ -88,7 +88,7 @@ public final class FullscreenHandle {
           }
 
           @Override
-          public void loaded(@NonNull SdkAdapter.LoadedInterstitial loaded) {
+          public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
             Objects.requireNonNull(loaded, "loaded");
             if (firstCallback("onAdLoaded")) {
               ad = Optional.of(loaded);
@@ -195,7 +195,7 @@ public final class FullscreenHandle {
   }
 
   private void releaseAd() {
-    ad.ifPresent(SdkAdapter.LoadedInterstitial::release);
+    ad.ifPresent(SdkAdapter.LoadedAd::release);
     ad = Optional.empty();
   }
 

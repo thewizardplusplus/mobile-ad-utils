@@ -72,7 +72,7 @@ public final class AdsPluginTest {
       calls.add(new Call(context, privacy, onInitialized));
     }
 
-    private static final class RecordingAd implements LoadedInterstitial {
+    private static final class RecordingAd implements LoadedAd {
       private Activity host;
       private ShowCallback callback;
       private int releases;
@@ -93,7 +93,7 @@ public final class AdsPluginTest {
 
     @Override
     @NonNull
-    public Interstitial createInterstitial(@NonNull Context context) {
+    public FullscreenLoader createInterstitial(@NonNull Context context) {
       Objects.requireNonNull(context, "context");
       return (request, callback) -> {
         Objects.requireNonNull(request, "request");

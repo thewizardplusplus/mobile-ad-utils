@@ -18,9 +18,9 @@ import java.util.Optional;
 final class YandexSdkAdapter implements SdkAdapter {
   @Override
   @NonNull
-  public Interstitial createInterstitial(@NonNull Context context) {
+  public FullscreenLoader createInterstitial(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return new Interstitial() {
+    return new FullscreenLoader() {
 
       @Override
       public void load(@NonNull AdRequest request, @NonNull LoadCallback callback) {
@@ -108,7 +108,7 @@ final class YandexSdkAdapter implements SdkAdapter {
     };
   }
 
-  private static final class YandexInterstitial implements LoadedInterstitial {
+  private static final class YandexInterstitial implements LoadedAd {
     private final InterstitialAd ad;
 
     YandexInterstitial(@NonNull InterstitialAd ad) {
