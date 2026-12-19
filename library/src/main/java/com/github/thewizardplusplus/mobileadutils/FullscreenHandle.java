@@ -13,6 +13,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;

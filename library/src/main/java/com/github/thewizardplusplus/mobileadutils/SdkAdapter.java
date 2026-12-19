@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import java.util.Optional;
 
 /** Boundary for SDK initialization and fullscreen ad operations. */

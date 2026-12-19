@@ -61,7 +61,7 @@ A `FullscreenHandle` for either format exposes the following operations.
 
 ### Reward
 
-- `Reward`
+- `RewardEarned.Reward`
   - `int amount` — reward quantity.
   - `String type` — reward type or currency name.
 - An immutable plugin value object.

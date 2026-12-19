@@ -18,6 +18,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import com.yandex.mobile.ads.common.AdRequestError;

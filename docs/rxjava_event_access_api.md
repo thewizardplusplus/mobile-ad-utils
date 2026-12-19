@@ -68,7 +68,7 @@ This specification defines RxJava 3 access to the plugin events previously defin
   - `Optional<AdImpression.ImpressionData> data` — optional; `AdImpression.ImpressionData.rawData()` returns the original ILRD JSON.
   - Represents an SDK-registered impression, not exact display start, viewing completion, or a user profile.
 - `RewardEarned`
-  - `Reward reward` — immutable copied values: `int amount`, `String type`.
+  - `RewardEarned.Reward reward` — immutable copied values: `int amount`, `String type`.
   - Confirms reward eligibility; the application grants and persists the reward.
   - Published at most once per rewarded handle; replay may deliver that same event again.
 
