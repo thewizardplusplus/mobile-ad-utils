@@ -5,12 +5,17 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.yandex.mobile.ads.common.AdRequestError;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.interstitial.InterstitialAd;
 import com.yandex.mobile.ads.interstitial.InterstitialAdEventListener;
 import com.yandex.mobile.ads.interstitial.InterstitialAdLoadListener;
 import com.yandex.mobile.ads.interstitial.InterstitialAdLoader;
+import com.yandex.mobile.ads.rewarded.RewardedAd;
+import com.yandex.mobile.ads.rewarded.RewardedAdEventListener;
+import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener;
+import com.yandex.mobile.ads.rewarded.RewardedAdLoader;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -18,17 +23,18 @@ import java.util.Optional;
 final class YandexSdkAdapter implements SdkAdapter {
   @Override
   @NonNull
-  public Interstitial createInterstitial(@NonNull Context context) {
+  public FullscreenLoader createInterstitial(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return new Interstitial() {
+    return (request, callback) ->
+        new InterstitialAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
+  }
 
-      @Override
-      public void load(@NonNull AdRequest request, @NonNull LoadCallback callback) {
-        var sdkRequest = toSdkRequest(request);
-        var listener = loadListener(callback);
-        new InterstitialAdLoader(context).loadAd(sdkRequest, listener);
-      }
-    };
+  @Override
+  @NonNull
+  public FullscreenLoader createRewarded(@NonNull Context context) {
+    Objects.requireNonNull(context, "context");
+    return (request, callback) ->
+        new RewardedAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
   }
 
   @NonNull
@@ -53,62 +59,77 @@ final class YandexSdkAdapter implements SdkAdapter {
     return builder.build();
   }
 
-  @NonNull
-  static InterstitialAdLoadListener loadListener(@NonNull LoadCallback callback) {
-    Objects.requireNonNull(callback, "callback");
-    return new InterstitialAdLoadListener() {
-      @Override
-      public void onAdLoaded(@NonNull InterstitialAd loaded) {
-        Objects.requireNonNull(loaded, "loaded");
-        callback.loaded(new YandexInterstitial(loaded));
-      }
+  static final class LoadListener implements InterstitialAdLoadListener, RewardedAdLoadListener {
+    private final LoadCallback callback;
 
-      @Override
-      public void onAdFailedToLoad(@NonNull AdRequestError error) {
-        Objects.requireNonNull(error, "error");
-        callback.failed(
-            AdError.create(
-                error.getCode(), error.getDescription(), Optional.ofNullable(error.getAdUnitId())));
-      }
-    };
+    LoadListener(@NonNull LoadCallback callback) {
+      this.callback = Objects.requireNonNull(callback, "callback");
+    }
+
+    @Override
+    public void onAdLoaded(@NonNull InterstitialAd loaded) {
+      Objects.requireNonNull(loaded, "loaded");
+      callback.loaded(new YandexInterstitial(loaded));
+    }
+
+    @Override
+    public void onAdLoaded(@NonNull RewardedAd loaded) {
+      callback.loaded(new YandexRewarded(loaded));
+    }
+
+    @Override
+    public void onAdFailedToLoad(@NonNull AdRequestError error) {
+      Objects.requireNonNull(error, "error");
+      callback.failed(
+          AdError.create(
+              error.getCode(), error.getDescription(), Optional.ofNullable(error.getAdUnitId())));
+    }
   }
 
-  @NonNull
-  static InterstitialAdEventListener showListener(@NonNull ShowCallback callback) {
-    Objects.requireNonNull(callback, "callback");
-    return new InterstitialAdEventListener() {
-      @Override
-      public void onAdShown() {
-        callback.shown();
-      }
+  static final class ShowListener implements InterstitialAdEventListener, RewardedAdEventListener {
+    private final ShowCallback callback;
 
-      @Override
-      public void onAdDismissed() {
-        callback.dismissed();
-      }
+    ShowListener(@NonNull ShowCallback callback) {
+      this.callback = Objects.requireNonNull(callback, "callback");
+    }
 
-      @Override
-      public void onAdFailedToShow(@NonNull com.yandex.mobile.ads.common.AdError error) {
-        Objects.requireNonNull(error, "error");
-        callback.failed(AdError.create(0, error.getDescription(), Optional.empty()));
-      }
+    @Override
+    public void onAdShown() {
+      callback.shown();
+    }
 
-      @Override
-      public void onAdClicked() {
-        callback.clicked();
-      }
+    @Override
+    public void onRewarded(@NonNull com.yandex.mobile.ads.rewarded.Reward reward) {
+      Objects.requireNonNull(reward, "reward");
+      callback.rewarded(Reward.create(reward.getAmount(), reward.getType()));
+    }
 
-      @Override
-      public void onAdImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
-        callback.impression(
-            Optional.ofNullable(data)
-                .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
-                .map(ImpressionData::create));
-      }
-    };
+    @Override
+    public void onAdDismissed() {
+      callback.dismissed();
+    }
+
+    @Override
+    public void onAdFailedToShow(@NonNull com.yandex.mobile.ads.common.AdError error) {
+      Objects.requireNonNull(error, "error");
+      callback.failed(AdError.create(0, error.getDescription(), Optional.empty()));
+    }
+
+    @Override
+    public void onAdClicked() {
+      callback.clicked();
+    }
+
+    @Override
+    public void onAdImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
+      callback.impression(
+          Optional.ofNullable(data)
+              .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
+              .map(ImpressionData::create));
+    }
   }
 
-  private static final class YandexInterstitial implements LoadedInterstitial {
+  private static final class YandexInterstitial implements LoadedAd {
     private final InterstitialAd ad;
 
     YandexInterstitial(@NonNull InterstitialAd ad) {
@@ -118,7 +139,27 @@ final class YandexSdkAdapter implements SdkAdapter {
     @Override
     public void show(@NonNull Activity activity, @NonNull ShowCallback callback) {
       Objects.requireNonNull(activity, "activity");
-      ad.setAdEventListener(showListener(callback));
+      ad.setAdEventListener(new ShowListener(callback));
+      ad.show(activity);
+    }
+
+    @Override
+    public void release() {
+      ad.setAdEventListener(null);
+    }
+  }
+
+  private static final class YandexRewarded implements LoadedAd {
+    private final RewardedAd ad;
+
+    YandexRewarded(@NonNull RewardedAd ad) {
+      this.ad = Objects.requireNonNull(ad, "ad");
+    }
+
+    @Override
+    public void show(@NonNull Activity activity, @NonNull ShowCallback callback) {
+      Objects.requireNonNull(activity, "activity");
+      ad.setAdEventListener(new ShowListener(callback));
       ad.show(activity);
     }
 

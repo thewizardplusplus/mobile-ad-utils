@@ -46,6 +46,8 @@ Implement `show()` using the resumed activity, handle show and dismissal callbac
 
 ## 6. Support rewarded ads
 
+**Status:** Complete. Robolectric tests with a fake adapter verified dismissal without a reward, one confirmed reward per handle, and one diagnostic per duplicate callback, including concurrent confirmations. Replay preserved all event IDs and their order.
+
 Reuse `FullscreenHandle` for `createRewarded()` and map the SDK reward callback to `RewardEarned`.
 
 **Verify:** Use the fake adapter to exercise dismissal without a reward and a confirmed reward. Verify one `RewardEarned` per rewarded handle and one `UnexpectedSdkCallback` for each duplicate reward callback. Replay preserves all event IDs.

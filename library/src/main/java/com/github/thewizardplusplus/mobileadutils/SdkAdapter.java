@@ -4,17 +4,18 @@ import android.app.Activity;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import java.util.Optional;
 
-/** Boundary for SDK initialization and its asynchronous completion callback. */
+/** Boundary for SDK initialization and fullscreen ad operations. */
 interface SdkAdapter {
   interface LoadCallback {
-    void loaded(@NonNull LoadedInterstitial ad);
+    void loaded(@NonNull LoadedAd ad);
 
     void failed(@NonNull AdError error);
   }
 
-  interface LoadedInterstitial {
+  interface LoadedAd {
     void show(@NonNull Activity activity, @NonNull ShowCallback callback);
 
     void release();
@@ -27,17 +28,22 @@ interface SdkAdapter {
 
     void impression(@NonNull Optional<ImpressionData> data);
 
+    void rewarded(@NonNull Reward reward);
+
     void dismissed();
 
     void failed(@NonNull AdError error);
   }
 
-  interface Interstitial {
+  interface FullscreenLoader {
     void load(@NonNull AdRequest request, @NonNull LoadCallback callback);
   }
 
   @NonNull
-  Interstitial createInterstitial(@NonNull Context context);
+  FullscreenLoader createInterstitial(@NonNull Context context);
+
+  @NonNull
+  FullscreenLoader createRewarded(@NonNull Context context);
 
   void initialize(
       @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized);
