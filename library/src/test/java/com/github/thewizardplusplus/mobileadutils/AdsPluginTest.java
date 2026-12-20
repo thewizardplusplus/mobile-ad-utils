@@ -74,6 +74,15 @@ public final class AdsPluginTest {
   }
 
   private static final class RecordingSdk implements SdkAdapter {
+    @Override
+    @NonNull
+    public SdkBanner createBanner(@NonNull Activity host, int widthDp) {
+      float density = host.getResources().getDisplayMetrics().density;
+      return SdkBanner.create(
+          new android.view.View(host),
+          BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)));
+    }
+
     private record Call(Context context, PrivacyOptions settings, Runnable onInitialized) {}
 
     private final List<Call> calls = new ArrayList<>();

@@ -6,6 +6,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
+import com.yandex.mobile.ads.banner.BannerAdSize;
+import com.yandex.mobile.ads.banner.BannerAdView;
 import com.yandex.mobile.ads.common.AdRequestError;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.interstitial.InterstitialAd;
@@ -21,6 +23,22 @@ import java.util.Optional;
 
 /** Applies the host's privacy choices before starting Yandex Mobile Ads. */
 final class YandexSdkAdapter implements SdkAdapter {
+  @Override
+  @NonNull
+  public SdkBanner createBanner(@NonNull Activity host, int widthDp) {
+    Objects.requireNonNull(host, "host");
+    BannerAdSize size = BannerAdSize.sticky(host, widthDp);
+    BannerAdView view = new BannerAdView(host);
+    view.setAdSize(size);
+    return SdkBanner.create(
+        view,
+        BannerSize.create(
+            size.getWidth(host),
+            size.getHeight(host),
+            size.getWidthInPixels(host),
+            size.getHeightInPixels(host)));
+  }
+
   @Override
   @NonNull
   public FullscreenLoader createInterstitial(@NonNull Context context) {

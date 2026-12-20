@@ -7,8 +7,11 @@ import com.github.thewizardplusplus.mobileadutils.events.AdImpression.Impression
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import java.util.Optional;
 
-/** Boundary for SDK initialization and fullscreen ad operations. */
+/** Boundary for SDK initialization and ad operations. */
 interface SdkAdapter {
+  @NonNull
+  SdkBanner createBanner(@NonNull Activity host, int widthDp);
+
   interface LoadCallback {
     void loaded(@NonNull LoadedAd ad);
 

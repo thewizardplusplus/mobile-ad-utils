@@ -2,11 +2,15 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.location.Location;
+import com.yandex.mobile.ads.banner.BannerAdView;
 import java.util.List;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
@@ -14,6 +18,20 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public final class YandexSdkAdapterTest {
+  @Test
+  public void stickyViewReportsConfiguredSizeBeforeLoading() {
+    try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+      Activity host = controller.get();
+      SdkBanner banner = new YandexSdkAdapter().createBanner(host, 320);
+      BannerAdView view = (BannerAdView) banner.view();
+      assertEquals(320, banner.size().widthDp());
+      assertTrue(banner.size().heightDp() > 0);
+      assertEquals(view.getAdSize().getWidthInPixels(host), banner.size().widthPx());
+      assertEquals(view.getAdSize().getHeightInPixels(host), banner.size().heightPx());
+      view.destroy();
+    }
+  }
+
   @Test
   public void absentTargetingLeavesSdkRequestUntargeted() {
     AdRequest request = AdRequest.builder().setAdUnitId("unit").build();
