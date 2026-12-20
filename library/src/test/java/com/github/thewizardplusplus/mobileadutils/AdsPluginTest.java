@@ -5,9 +5,16 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Rect;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
@@ -17,6 +24,8 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
+import com.github.thewizardplusplus.mobileadutils.events.BannerCreated;
+import com.github.thewizardplusplus.mobileadutils.events.BannerCreationFailed;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
@@ -79,7 +88,7 @@ public final class AdsPluginTest {
     public SdkBanner createBanner(@NonNull Activity host, int widthDp) {
       float density = host.getResources().getDisplayMetrics().density;
       return SdkBanner.create(
-          new android.view.View(host),
+          new View(host),
           BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)));
     }
 
@@ -138,6 +147,164 @@ public final class AdsPluginTest {
 
     void completeInitialization() {
       calls.get(0).onInitialized().run();
+    }
+  }
+
+  /** Sticky banner creation and host selection. */
+  @RunWith(RobolectricTestRunner.class)
+  @Config(sdk = 36, qualifiers = "w400dp-h800dp-xhdpi")
+  public static class Banners {
+    @Test
+    public void paddedContentOnlyNeedsUncoveredSystemInsets() {
+      Rect content = new Rect(24, 12, 790, 1550);
+      Rect bars = new Rect(24, 40, 30, 48);
+      assertEquals(new Rect(0, 28, 20, 0), BannerLayout.remainingInsets(content, 800, 1600, bars));
+    }
+
+    private final RecordingSdk sdk = new RecordingSdk();
+    private final ResumedActivities activities = new ResumedActivities();
+    private final AdsPlugin plugin =
+        new AdsPlugin(
+            options().setEventScheduler(Schedulers.trampoline()).build(), sdk, activities);
+
+    private void initialize() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+    }
+
+    private BannerOptions.Builder settings() {
+      return BannerOptions.builder()
+          .setWidth(BannerWidth.available())
+          .setPlacement(BannerPlacement.BOTTOM_RIGHT);
+    }
+
+    @Test
+    public void pendingInitializationRejectsCreation() {
+      plugin.initialize(GRANTED);
+      assertThrows(IllegalStateException.class, () -> plugin.createBanner(settings().build()));
+      plugin.events().test().assertNoValues();
+    }
+
+    @Test
+    public void selectedContainerGetsHiddenBannerWithFractionalWidth() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container = new FrameLayout(host);
+        container.setPadding(20, 0, 40, 0);
+        View original = new View(host);
+        container.addView(original);
+        host.setContentView(container);
+        shadowOf(Looper.getMainLooper()).idle();
+        activities.onActivityResumed(host);
+        initialize();
+        BannerHandle banner =
+            plugin.createBanner(
+                settings().setWidth(BannerWidth.fraction(0.5)).setContainer(container).build());
+        TestSubscriber<AdEvent> events = banner.events().test();
+        events.assertNoValues();
+        assertEquals(1, container.getChildCount());
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(2, container.getChildCount());
+        assertSame(original, container.getChildAt(0));
+        View view = container.getChildAt(1);
+        assertEquals(View.GONE, view.getVisibility());
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
+        assertEquals(BannerPlacement.BOTTOM_RIGHT.gravity, params.gravity);
+        assertEquals(370, params.width);
+        assertEquals(100, params.height);
+        events.assertValueCount(1);
+        BannerCreated created = (BannerCreated) events.values().get(0);
+        assertEquals(BannerSize.create(185, 50, 370, 100), created.size());
+        assertEquals(Optional.of(banner.id()), created.adInstanceId());
+        plugin.events().ofType(BannerCreated.class).test().assertValue(created);
+        banner.events(Schedulers.trampoline()).test().assertValue(created);
+      }
+    }
+
+    @Test
+    public void availableWidthUsesPaddedLinearLayoutContent() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        LinearLayout container = new LinearLayout(host);
+        container.setPadding(20, 0, 40, 0);
+        host.setContentView(container);
+        shadowOf(Looper.getMainLooper()).idle();
+        activities.onActivityResumed(host);
+        initialize();
+        BannerHandle banner =
+            plugin.createBanner(
+                settings()
+                    .setContainer(container)
+                    .setPlacement(BannerPlacement.TOP_CENTER)
+                    .build());
+        shadowOf(Looper.getMainLooper()).idle();
+        banner
+            .events()
+            .test()
+            .assertValue(event -> ((BannerCreated) event).size().widthDp() == 370);
+        FrameLayout frame = (FrameLayout) container.getChildAt(0);
+        assertEquals(View.GONE, frame.getVisibility());
+        FrameLayout.LayoutParams params =
+            (FrameLayout.LayoutParams) frame.getChildAt(0).getLayoutParams();
+        assertEquals(Gravity.TOP | Gravity.CENTER_HORIZONTAL, params.gravity);
+      }
+    }
+
+    @Test
+    public void omittedContainerUsesActivityContent() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        activities.onActivityResumed(host);
+        initialize();
+        FrameLayout content = host.findViewById(android.R.id.content);
+        int before = content.getChildCount();
+        BannerHandle banner = plugin.createBanner(settings().setWidth(BannerWidth.dp(320)).build());
+        shadowOf(Looper.getMainLooper()).idle();
+        banner
+            .events()
+            .test()
+            .assertValue(event -> ((BannerCreated) event).size().widthDp() == 320);
+        assertEquals(before + 1, content.getChildCount());
+        assertEquals(View.GONE, content.getChildAt(before).getVisibility());
+      }
+    }
+
+    @Test
+    public void pausedBeforeCreationReportsFailureOnlyToOriginatingHandle() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        activities.onActivityResumed(controller.get());
+        initialize();
+        BannerHandle first = plugin.createBanner(settings().build());
+        final BannerHandle second = plugin.createBanner(settings().build());
+        activities.onActivityPaused(controller.get());
+        shadowOf(Looper.getMainLooper()).idle();
+        first
+            .events()
+            .test()
+            .assertValue(
+                event -> ((BannerCreationFailed) event).error() == PluginError.NO_RESUMED_ACTIVITY);
+        second
+            .events()
+            .test()
+            .assertValue(event -> event.adInstanceId().equals(Optional.of(second.id())));
+      }
+    }
+
+    @Test
+    public void detachedContainerFailsWithoutAttachingViews() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        activities.onActivityResumed(controller.get());
+        initialize();
+        FrameLayout detached = new FrameLayout(controller.get());
+        BannerHandle banner = plugin.createBanner(settings().setContainer(detached).build());
+        shadowOf(Looper.getMainLooper()).idle();
+        banner
+            .events()
+            .test()
+            .assertValue(
+                event -> ((BannerCreationFailed) event).error() == PluginError.UNUSABLE_CONTAINER);
+        assertEquals(0, detached.getChildCount());
+      }
     }
   }
 
