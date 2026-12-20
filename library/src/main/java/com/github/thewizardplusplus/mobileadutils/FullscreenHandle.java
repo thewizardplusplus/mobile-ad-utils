@@ -12,6 +12,8 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
@@ -26,10 +28,10 @@ public final class FullscreenHandle {
   private final UUID id = UUID.randomUUID();
   private final FlowableProcessor<AdEvent> source;
   private final Scheduler scheduler;
-  private final SdkAdapter.Interstitial sdk;
+  private final SdkAdapter.FullscreenLoader sdk;
   private final boolean locationTracking;
   private final Supplier<Optional<Activity>> currentActivity;
-  private Optional<SdkAdapter.LoadedInterstitial> ad = Optional.empty();
+  private Optional<SdkAdapter.LoadedAd> ad = Optional.empty();
   private State state = State.IDLE;
 
   private enum State {
@@ -45,7 +47,7 @@ public final class FullscreenHandle {
   FullscreenHandle(
       @NonNull FlowableProcessor<AdEvent> source,
       @NonNull Scheduler scheduler,
-      @NonNull SdkAdapter.Interstitial sdk,
+      @NonNull SdkAdapter.FullscreenLoader sdk,
       @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
     this.source = Objects.requireNonNull(source, "source");
@@ -88,7 +90,7 @@ public final class FullscreenHandle {
           }
 
           @Override
-          public void loaded(@NonNull SdkAdapter.LoadedInterstitial loaded) {
+          public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
             Objects.requireNonNull(loaded, "loaded");
             if (firstCallback("onAdLoaded")) {
               ad = Optional.of(loaded);
@@ -127,6 +129,8 @@ public final class FullscreenHandle {
             activity.get(),
             new SdkAdapter.ShowCallback() {
               private final UUID operationId = UUID.randomUUID();
+
+              private boolean earned;
 
               private void unexpected(@NonNull String name) {
                 Objects.requireNonNull(name, "name");
@@ -167,6 +171,17 @@ public final class FullscreenHandle {
               }
 
               @Override
+              public synchronized void rewarded(@NonNull Reward reward) {
+                Objects.requireNonNull(reward, "reward");
+                if (earned || (state != State.SHOWING && state != State.SHOWN)) {
+                  unexpected("onRewarded");
+                  return;
+                }
+                earned = true;
+                source.onNext(RewardEarned.create(id, reward));
+              }
+
+              @Override
               public void dismissed() {
                 if (state != State.SHOWN && state != State.SHOWING) {
                   unexpected("onAdDismissed");
@@ -195,7 +210,7 @@ public final class FullscreenHandle {
   }
 
   private void releaseAd() {
-    ad.ifPresent(SdkAdapter.LoadedInterstitial::release);
+    ad.ifPresent(SdkAdapter.LoadedAd::release);
     ad = Optional.empty();
   }
 
