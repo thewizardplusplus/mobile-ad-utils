@@ -48,7 +48,7 @@ final class BannerLayout {
       return BannerCreationFailed.create(id, PluginError.UNUSABLE_CONTAINER);
     }
     try {
-      SdkBanner banner = sdk.createBanner(host, width);
+      SdkAdapter.Banner banner = sdk.createBanner(host, width);
       attach(container, banner, options.placement(), margins);
       return BannerCreated.create(id, banner.size());
     } catch (RuntimeException failure) {
@@ -58,7 +58,7 @@ final class BannerLayout {
 
   private static void attach(
       @NonNull ViewGroup container,
-      @NonNull SdkBanner banner,
+      @NonNull SdkAdapter.Banner banner,
       @NonNull BannerPlacement placement,
       @NonNull Rect margins) {
     View view = banner.view();

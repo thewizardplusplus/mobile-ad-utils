@@ -2,15 +2,29 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import android.app.Activity;
 import android.content.Context;
+import android.view.View;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
+import com.google.auto.value.AutoValue;
 import java.util.Optional;
 
 /** Boundary for SDK initialization and ad operations. */
 interface SdkAdapter {
-  @NonNull
-  SdkBanner createBanner(@NonNull Activity host, int widthDp);
+  /** Keeps the Android view separate from the replayable size snapshot. */
+  @AutoValue
+  abstract class Banner {
+    @NonNull
+    abstract View view();
+
+    @NonNull
+    abstract BannerSize size();
+
+    @NonNull
+    static Banner create(@NonNull View view, @NonNull BannerSize size) {
+      return new AutoValue_SdkAdapter_Banner(view, size);
+    }
+  }
 
   interface LoadCallback {
     void loaded(@NonNull LoadedAd ad);
@@ -41,6 +55,9 @@ interface SdkAdapter {
   interface FullscreenLoader {
     void load(@NonNull AdRequest request, @NonNull LoadCallback callback);
   }
+
+  @NonNull
+  Banner createBanner(@NonNull Activity host, int widthDp);
 
   @NonNull
   FullscreenLoader createInterstitial(@NonNull Context context);

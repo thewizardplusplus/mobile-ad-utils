@@ -85,9 +85,9 @@ public final class AdsPluginTest {
   private static final class RecordingSdk implements SdkAdapter {
     @Override
     @NonNull
-    public SdkBanner createBanner(@NonNull Activity host, int widthDp) {
+    public Banner createBanner(@NonNull Activity host, int widthDp) {
       float density = host.getResources().getDisplayMetrics().density;
-      return SdkBanner.create(
+      return Banner.create(
           new View(host),
           BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)));
     }

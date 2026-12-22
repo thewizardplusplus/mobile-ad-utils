@@ -22,7 +22,7 @@ public final class YandexSdkAdapterTest {
   public void stickyViewReportsConfiguredSizeBeforeLoading() {
     try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
       Activity host = controller.get();
-      SdkBanner banner = new YandexSdkAdapter().createBanner(host, 320);
+      SdkAdapter.Banner banner = new YandexSdkAdapter().createBanner(host, 320);
       BannerAdView view = (BannerAdView) banner.view();
       assertEquals(320, banner.size().widthDp());
       assertTrue(banner.size().heightDp() > 0);

@@ -25,12 +25,12 @@ import java.util.Optional;
 final class YandexSdkAdapter implements SdkAdapter {
   @Override
   @NonNull
-  public SdkBanner createBanner(@NonNull Activity host, int widthDp) {
+  public Banner createBanner(@NonNull Activity host, int widthDp) {
     Objects.requireNonNull(host, "host");
     BannerAdSize size = BannerAdSize.sticky(host, widthDp);
     BannerAdView view = new BannerAdView(host);
     view.setAdSize(size);
-    return SdkBanner.create(
+    return Banner.create(
         view,
         BannerSize.create(
             size.getWidth(host),
