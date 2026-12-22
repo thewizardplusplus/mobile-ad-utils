@@ -291,6 +291,25 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void oversizedWidthReportsUnusableContainerWithoutAddingViews() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        activities.onActivityResumed(host);
+        initialize();
+        FrameLayout content = host.findViewById(android.R.id.content);
+        final int before = content.getChildCount();
+        BannerHandle banner = plugin.createBanner(settings().setWidth(BannerWidth.dp(401)).build());
+        shadowOf(Looper.getMainLooper()).idle();
+        banner
+            .events()
+            .test()
+            .assertValue(
+                event -> ((BannerCreationFailed) event).error() == PluginError.UNUSABLE_CONTAINER);
+        assertEquals(before, content.getChildCount());
+      }
+    }
+
+    @Test
     public void detachedContainerFailsWithoutAttachingViews() {
       try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
         activities.onActivityResumed(controller.get());

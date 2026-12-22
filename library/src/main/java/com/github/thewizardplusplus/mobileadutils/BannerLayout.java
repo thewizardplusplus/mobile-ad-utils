@@ -43,8 +43,10 @@ final class BannerLayout {
             - margins.left
             - margins.right;
     float density = container.getResources().getDisplayMetrics().density;
-    int width = options.width().resolve(available, density);
-    if (width <= 0 || width > available / density) {
+    int width;
+    try {
+      width = options.width().resolve(available, density);
+    } catch (IllegalArgumentException invalidWidth) {
       return BannerCreationFailed.create(id, PluginError.UNUSABLE_CONTAINER);
     }
     try {

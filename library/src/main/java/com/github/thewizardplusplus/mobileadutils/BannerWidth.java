@@ -37,6 +37,10 @@ public abstract class BannerWidth {
   abstract double ratio();
 
   int resolve(int availablePx, float density) {
-    return fixedDp().orElse((int) (availablePx * ratio() / density));
+    int width = fixedDp().orElse((int) (availablePx * ratio() / density));
+    if (width <= 0 || width > availablePx / density) {
+      throw new IllegalArgumentException("Resolved banner width must fit the available space");
+    }
+    return width;
   }
 }
