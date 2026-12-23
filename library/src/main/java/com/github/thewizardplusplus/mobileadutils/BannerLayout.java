@@ -25,7 +25,7 @@ final class BannerLayout {
       @NonNull Optional<Activity> activity,
       @NonNull SdkAdapter sdk) {
     if (!activity.isPresent()) {
-      return BannerCreationFailed.create(id, PluginError.NO_RESUMED_ACTIVITY);
+      return BannerCreationFailed.create(id, BannerCreationError.NO_RESUMED_ACTIVITY);
     }
     Activity host = activity.get();
     ViewGroup container =
@@ -33,7 +33,7 @@ final class BannerLayout {
     if (container == null
         || !container.isAttachedToWindow()
         || container.getRootView() != host.getWindow().getDecorView()) {
-      return BannerCreationFailed.create(id, PluginError.UNUSABLE_CONTAINER);
+      return BannerCreationFailed.create(id, BannerCreationError.UNUSABLE_CONTAINER);
     }
     Rect margins = remainingInsets(container);
     int available =
@@ -47,14 +47,14 @@ final class BannerLayout {
     try {
       width = options.width().resolve(available, density);
     } catch (IllegalArgumentException invalidWidth) {
-      return BannerCreationFailed.create(id, PluginError.UNUSABLE_CONTAINER);
+      return BannerCreationFailed.create(id, BannerCreationError.UNUSABLE_CONTAINER);
     }
     try {
       SdkAdapter.Banner banner = sdk.createBanner(host, width);
       attach(container, banner, options.placement(), margins);
       return BannerCreated.create(id, banner.size());
     } catch (RuntimeException failure) {
-      return BannerCreationFailed.create(id, PluginError.BANNER_CREATION_FAILED);
+      return BannerCreationFailed.create(id, BannerCreationError.BANNER_CREATION_FAILED);
     }
   }
 

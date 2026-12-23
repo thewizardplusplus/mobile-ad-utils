@@ -282,7 +282,9 @@ public final class AdsPluginTest {
             .events()
             .test()
             .assertValue(
-                event -> ((BannerCreationFailed) event).error() == PluginError.NO_RESUMED_ACTIVITY);
+                event ->
+                    ((BannerCreationFailed) event).error()
+                        == BannerCreationError.NO_RESUMED_ACTIVITY);
         second
             .events()
             .test()
@@ -304,7 +306,9 @@ public final class AdsPluginTest {
             .events()
             .test()
             .assertValue(
-                event -> ((BannerCreationFailed) event).error() == PluginError.UNUSABLE_CONTAINER);
+                event ->
+                    ((BannerCreationFailed) event).error()
+                        == BannerCreationError.UNUSABLE_CONTAINER);
         assertEquals(before, content.getChildCount());
       }
     }
@@ -321,7 +325,9 @@ public final class AdsPluginTest {
             .events()
             .test()
             .assertValue(
-                event -> ((BannerCreationFailed) event).error() == PluginError.UNUSABLE_CONTAINER);
+                event ->
+                    ((BannerCreationFailed) event).error()
+                        == BannerCreationError.UNUSABLE_CONTAINER);
         assertEquals(0, detached.getChildCount());
       }
     }
