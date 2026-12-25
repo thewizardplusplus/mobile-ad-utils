@@ -1,7 +1,6 @@
 package com.github.thewizardplusplus.mobileadutils;
 
 import android.app.Activity;
-import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -89,26 +88,19 @@ final class BannerLayout {
   @NonNull
   private static Insets remainingInsets(@NonNull ViewGroup container) {
     View root = container.getRootView();
-
+    Insets bars = systemBars(container);
     int[] location = new int[2];
     container.getLocationInWindow(location);
-    Rect content =
-        new Rect(
-            location[0] + container.getPaddingLeft(),
-            location[1] + container.getPaddingTop(),
-            location[0] + container.getWidth() - container.getPaddingRight(),
-            location[1] + container.getHeight() - container.getPaddingBottom());
-    return remainingInsets(content, root.getWidth(), root.getHeight(), systemBars(container));
-  }
 
-  @NonNull
-  static Insets remainingInsets(
-      @NonNull Rect content, int width, int height, @NonNull Insets bars) {
+    int left = location[0] + container.getPaddingLeft();
+    int top = location[1] + container.getPaddingTop();
+    int right = location[0] + container.getWidth() - container.getPaddingRight();
+    int bottom = location[1] + container.getHeight() - container.getPaddingBottom();
     return Insets.of(
-        Math.max(0, bars.left - content.left),
-        Math.max(0, bars.top - content.top),
-        Math.max(0, bars.right - (width - content.right)),
-        Math.max(0, bars.bottom - (height - content.bottom)));
+        Math.max(0, bars.left - left),
+        Math.max(0, bars.top - top),
+        Math.max(0, bars.right - (root.getWidth() - right)),
+        Math.max(0, bars.bottom - (root.getHeight() - bottom)));
   }
 
   @NonNull

@@ -9,14 +9,15 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Rect;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
@@ -155,13 +156,6 @@ public final class AdsPluginTest {
   @RunWith(RobolectricTestRunner.class)
   @Config(sdk = 36, qualifiers = "w400dp-h800dp-xhdpi")
   public static class Banners {
-    @Test
-    public void paddedContentOnlyNeedsUncoveredSystemInsets() {
-      Rect content = new Rect(24, 12, 790, 1550);
-      Insets bars = Insets.of(24, 40, 30, 48);
-      assertEquals(Insets.of(0, 28, 20, 0), BannerLayout.remainingInsets(content, 800, 1600, bars));
-    }
-
     private final RecordingSdk sdk = new RecordingSdk();
     private final ResumedActivities activities = new ResumedActivities();
     private final AdsPlugin plugin =
@@ -184,6 +178,51 @@ public final class AdsPluginTest {
       plugin.initialize(GRANTED);
       assertThrows(IllegalStateException.class, () -> plugin.createBanner(settings().build()));
       plugin.events().test().assertNoValues();
+    }
+
+    @Test
+    public void paddedContentOnlyNeedsUncoveredSystemInsets() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container =
+            new FrameLayout(host) {
+              @Override
+              @NonNull
+              public WindowInsets getRootWindowInsets() {
+                return Objects.requireNonNull(
+                    new WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(24, 40, 30, 48))
+                        .build()
+                        .toWindowInsets(),
+                    "insets");
+              }
+            };
+        FrameLayout decor = (FrameLayout) host.getWindow().getDecorView();
+        FrameLayout.LayoutParams layout =
+            new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        layout.setMargins(8, 6, 4, 10);
+        container.setPadding(16, 6, 6, 40);
+        decor.addView(container, layout);
+        shadowOf(Looper.getMainLooper()).idle();
+        activities.onActivityResumed(host);
+        initialize();
+
+        BannerHandle banner = plugin.createBanner(settings().setContainer(container).build());
+        shadowOf(Looper.getMainLooper()).idle();
+
+        // Of the 800 px window, 24 px on the left and 30 px on the right are reserved.
+        banner
+            .events()
+            .test()
+            .assertValue(event -> ((BannerCreated) event).size().widthPx() == 746);
+        FrameLayout.LayoutParams params =
+            (FrameLayout.LayoutParams) container.getChildAt(0).getLayoutParams();
+        assertEquals(0, params.leftMargin);
+        assertEquals(28, params.topMargin);
+        assertEquals(20, params.rightMargin);
+        assertEquals(0, params.bottomMargin);
+      }
     }
 
     @Test
