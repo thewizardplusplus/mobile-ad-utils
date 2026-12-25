@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
 import androidx.test.core.app.ApplicationProvider;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
@@ -157,8 +158,8 @@ public final class AdsPluginTest {
     @Test
     public void paddedContentOnlyNeedsUncoveredSystemInsets() {
       Rect content = new Rect(24, 12, 790, 1550);
-      Rect bars = new Rect(24, 40, 30, 48);
-      assertEquals(new Rect(0, 28, 20, 0), BannerLayout.remainingInsets(content, 800, 1600, bars));
+      Insets bars = Insets.of(24, 40, 30, 48);
+      assertEquals(Insets.of(0, 28, 20, 0), BannerLayout.remainingInsets(content, 800, 1600, bars));
     }
 
     private final RecordingSdk sdk = new RecordingSdk();

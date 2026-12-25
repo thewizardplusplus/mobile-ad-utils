@@ -2,13 +2,14 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import android.app.Activity;
 import android.graphics.Rect;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.github.thewizardplusplus.mobileadutils.events.BannerCreated;
 import com.github.thewizardplusplus.mobileadutils.events.BannerCreationFailed;
 import java.util.Optional;
@@ -35,7 +36,7 @@ final class BannerLayout {
         || container.getRootView() != host.getWindow().getDecorView()) {
       return BannerCreationFailed.create(id, BannerCreationError.UNUSABLE_CONTAINER);
     }
-    Rect margins = remainingInsets(container);
+    Insets margins = remainingInsets(container);
     int available =
         container.getWidth()
             - container.getPaddingLeft()
@@ -62,7 +63,7 @@ final class BannerLayout {
       @NonNull ViewGroup container,
       @NonNull SdkAdapter.Banner banner,
       @NonNull BannerPlacement placement,
-      @NonNull Rect margins) {
+      @NonNull Insets margins) {
     View view = banner.view();
     view.setVisibility(View.GONE);
     BannerSize size = banner.size();
@@ -86,7 +87,7 @@ final class BannerLayout {
 
   // Only the part of a system bar still overlapping the padded content needs a margin.
   @NonNull
-  private static Rect remainingInsets(@NonNull ViewGroup container) {
+  private static Insets remainingInsets(@NonNull ViewGroup container) {
     View root = container.getRootView();
 
     int[] location = new int[2];
@@ -97,34 +98,26 @@ final class BannerLayout {
             location[1] + container.getPaddingTop(),
             location[0] + container.getWidth() - container.getPaddingRight(),
             location[1] + container.getHeight() - container.getPaddingBottom());
-    return remainingInsets(content, root.getWidth(), root.getHeight(), systemBars(root));
+    return remainingInsets(content, root.getWidth(), root.getHeight(), systemBars(container));
   }
 
   @NonNull
-  static Rect remainingInsets(@NonNull Rect content, int width, int height, @NonNull Rect bars) {
-    return new Rect(
+  static Insets remainingInsets(
+      @NonNull Rect content, int width, int height, @NonNull Insets bars) {
+    return Insets.of(
         Math.max(0, bars.left - content.left),
         Math.max(0, bars.top - content.top),
         Math.max(0, bars.right - (width - content.right)),
         Math.max(0, bars.bottom - (height - content.bottom)));
   }
 
-  @SuppressWarnings("deprecation")
   @NonNull
-  private static Rect systemBars(@NonNull View root) {
-    WindowInsets insets = root.getRootWindowInsets();
+  private static Insets systemBars(@NonNull View container) {
+    WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(container);
     if (insets == null) {
-      return new Rect();
+      return Insets.NONE;
     }
-    if (Build.VERSION.SDK_INT >= 30) {
-      var bars =
-          insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-      return new Rect(bars.left, bars.top, bars.right, bars.bottom);
-    }
-    return new Rect(
-        insets.getSystemWindowInsetLeft(),
-        insets.getSystemWindowInsetTop(),
-        insets.getSystemWindowInsetRight(),
-        insets.getSystemWindowInsetBottom());
+    return insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
   }
 }
