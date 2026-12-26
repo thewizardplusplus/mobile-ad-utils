@@ -97,11 +97,7 @@ public final class AdsPlugin {
     requireInitialized();
     BannerHandle handle = new BannerHandle(source, scheduler);
     new Handler(Looper.getMainLooper())
-        .post(
-            () ->
-                source.onNext(
-                    BannerLayout.create(
-                        handle.id(), settings, activities.current(options.hostActivity()), sdk)));
+        .post(() -> handle.create(settings, activities.current(options.hostActivity()), sdk));
     return handle;
   }
 

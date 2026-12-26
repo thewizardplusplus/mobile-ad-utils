@@ -28,7 +28,7 @@ public final class YandexSdkAdapterTest {
       assertTrue(banner.size().heightDp() > 0);
       assertEquals(view.getAdSize().getWidthInPixels(host), banner.size().widthPx());
       assertEquals(view.getAdSize().getHeightInPixels(host), banner.size().heightPx());
-      view.destroy();
+      banner.release().run();
     }
   }
 

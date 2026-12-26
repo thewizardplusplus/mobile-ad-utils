@@ -12,6 +12,7 @@ import android.content.Context;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -85,13 +86,16 @@ public final class AdsPluginTest {
   }
 
   private static final class RecordingSdk implements SdkAdapter {
+    private int bannerReleases;
+
     @Override
     @NonNull
     public Banner createBanner(@NonNull Activity host, int widthDp) {
       float density = host.getResources().getDisplayMetrics().density;
       return Banner.create(
           new View(host),
-          BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)));
+          BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)),
+          () -> bannerReleases++);
     }
 
     private record Call(Context context, PrivacyOptions settings, Runnable onInitialized) {}
@@ -165,6 +169,79 @@ public final class AdsPluginTest {
     private void initialize() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
+    }
+
+    private BannerHandle createBanner(Activity host, ViewGroup container) {
+      host.setContentView(container);
+      shadowOf(Looper.getMainLooper()).idle();
+      activities.onActivityResumed(host);
+      initialize();
+      BannerHandle handle = plugin.createBanner(settings().setContainer(container).build());
+      shadowOf(Looper.getMainLooper()).idle();
+      handle.events().test().assertValue(BannerCreated.class::isInstance);
+      return handle;
+    }
+
+    @Test
+    public void visibilityChangesIncludeThePlacementWrapper() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        LinearLayout container = new LinearLayout(host);
+        BannerHandle handle = createBanner(host, container);
+        FrameLayout wrapper = (FrameLayout) container.getChildAt(0);
+        View view = wrapper.getChildAt(0);
+        handle.setVisible(true);
+        assertEquals(View.VISIBLE, wrapper.getVisibility());
+        assertEquals(View.VISIBLE, view.getVisibility());
+        handle.setVisible(false);
+        assertEquals(View.GONE, wrapper.getVisibility());
+        assertEquals(View.GONE, view.getVisibility());
+      }
+    }
+
+    @Test
+    public void destroyRemovesOnlyTheWrapperAndReleasesOnce() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        LinearLayout container = new LinearLayout(host);
+        View original = new View(host);
+        container.addView(original);
+        BannerHandle handle = createBanner(host, container);
+        assertEquals(2, container.getChildCount());
+        handle.destroy();
+        handle.destroy();
+        assertEquals(1, container.getChildCount());
+        assertSame(original, container.getChildAt(0));
+        assertEquals(1, sdk.bannerReleases);
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
+      }
+    }
+
+    @Test
+    public void destroyBeforeCreationPreventsAttachmentAndPublication() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container = new FrameLayout(host);
+        host.setContentView(container);
+        shadowOf(Looper.getMainLooper()).idle();
+        activities.onActivityResumed(host);
+        initialize();
+        BannerHandle handle = plugin.createBanner(settings().setContainer(container).build());
+        handle.destroy();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, container.getChildCount());
+        handle.events().test().assertNoValues();
+      }
+    }
+
+    @Test
+    public void destroyedBannerRejectsVisibilityChanges() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.destroy();
+        assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+      }
     }
 
     private BannerOptions.Builder settings() {

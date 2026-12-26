@@ -36,7 +36,8 @@ final class YandexSdkAdapter implements SdkAdapter {
             size.getWidth(host),
             size.getHeight(host),
             size.getWidthInPixels(host),
-            size.getHeightInPixels(host)));
+            size.getHeightInPixels(host)),
+        view::destroy);
   }
 
   @Override

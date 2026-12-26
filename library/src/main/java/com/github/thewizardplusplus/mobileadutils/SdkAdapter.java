@@ -21,8 +21,11 @@ interface SdkAdapter {
     abstract BannerSize size();
 
     @NonNull
-    static Banner create(@NonNull View view, @NonNull BannerSize size) {
-      return new AutoValue_SdkAdapter_Banner(view, size);
+    abstract Runnable release();
+
+    @NonNull
+    static Banner create(@NonNull View view, @NonNull BannerSize size, @NonNull Runnable release) {
+      return new AutoValue_SdkAdapter_Banner(view, size, release);
     }
   }
 
