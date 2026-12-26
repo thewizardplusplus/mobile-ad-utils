@@ -36,7 +36,7 @@ final class BannerLayout {
       return BannerCreationFailed.create(id, BannerCreationError.UNUSABLE_CONTAINER);
     }
     Insets margins = remainingInsets(container);
-    int available =
+    int availableWidth =
         container.getWidth()
             - container.getPaddingLeft()
             - container.getPaddingRight()
@@ -45,7 +45,7 @@ final class BannerLayout {
     float density = container.getResources().getDisplayMetrics().density;
     int width;
     try {
-      width = options.width().resolve(available, density);
+      width = options.width().resolve(availableWidth, density);
     } catch (IllegalArgumentException invalidWidth) {
       return BannerCreationFailed.create(id, BannerCreationError.UNUSABLE_CONTAINER);
     }
