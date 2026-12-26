@@ -9,6 +9,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Context;
+import android.location.Location;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
@@ -87,6 +88,8 @@ public final class AdsPluginTest {
 
   private static final class RecordingSdk implements SdkAdapter {
     private int bannerReleases;
+    private final List<AdRequest> bannerRequests = new ArrayList<>();
+    private final List<BannerCallback> bannerCallbacks = new ArrayList<>();
 
     @Override
     @NonNull
@@ -95,6 +98,10 @@ public final class AdsPluginTest {
       return Banner.create(
           new View(host),
           BannerSize.create(widthDp, 50, Math.round(widthDp * density), Math.round(50 * density)),
+          (request, callback) -> {
+            bannerRequests.add(request);
+            bannerCallbacks.add(callback);
+          },
           () -> bannerReleases++);
     }
 
@@ -156,7 +163,7 @@ public final class AdsPluginTest {
     }
   }
 
-  /** Sticky banner creation and host selection. */
+  /** Sticky banner creation, loading and cleanup. */
   @RunWith(RobolectricTestRunner.class)
   @Config(sdk = 36, qualifiers = "w400dp-h800dp-xhdpi")
   public static class Banners {
@@ -166,9 +173,164 @@ public final class AdsPluginTest {
         new AdsPlugin(
             options().setEventScheduler(Schedulers.trampoline()).build(), sdk, activities);
 
+    private final AdRequest request = AdRequest.builder().setAdUnitId("demo-banner-yandex").build();
+
     private void initialize() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
+    }
+
+    @Test
+    public void loadedBannerBecomesVisibleAndLeavesOriginalChildrenOnDestroy() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container = new FrameLayout(host);
+        View first = new View(host);
+        View second = new View(host);
+        container.addView(first);
+        container.addView(second);
+        BannerHandle handle = createBanner(host, container);
+        TestSubscriber<AdEvent> events = handle.events().test();
+        handle.load(request);
+        assertEquals(List.of(request), sdk.bannerRequests);
+        events.assertValueCount(1);
+        sdk.bannerCallbacks.get(0).loaded();
+        events.assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
+        View view = container.getChildAt(2);
+        assertEquals(View.GONE, view.getVisibility());
+        handle.setVisible(true);
+        assertEquals(View.VISIBLE, view.getVisibility());
+        handle.destroy();
+        assertEquals(2, container.getChildCount());
+        assertSame(first, container.getChildAt(0));
+        assertSame(second, container.getChildAt(1));
+      }
+    }
+
+    @Test
+    public void sdkRefreshesAndInteractionsPreserveEventIdentityOnReplay() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        final TestSubscriber<AdEvent> events = handle.events().test();
+        handle.load(request);
+        var listener = new YandexSdkAdapter.BannerListener(sdk.bannerCallbacks.get(0));
+        listener.onAdLoaded();
+        listener.onAdClicked();
+        listener.onImpression(null);
+        listener.onAdLoaded();
+        var data = AdImpression.ImpressionData.create("{}");
+        sdk.bannerCallbacks.get(0).impression(Optional.of(data));
+        events
+            .assertValueCount(6)
+            .assertValueAt(1, AdLoaded.class::isInstance)
+            .assertValueAt(2, AdClicked.class::isInstance)
+            .assertValueAt(3, event -> !((AdImpression) event).data().isPresent())
+            .assertValueAt(4, AdLoaded.class::isInstance)
+            .assertValueAt(5, event -> ((AdImpression) event).data().equals(Optional.of(data)));
+        assertNotEquals(events.values().get(1).eventId(), events.values().get(4).eventId());
+        handle.events().test().assertValueSequence(events.values());
+        plugin.events().skip(1).test().assertValueSequence(events.values());
+      }
+    }
+
+    @Test
+    public void loadFailureKeepsBannerVisibleAndAllowsRetry() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container = new FrameLayout(host);
+        BannerHandle handle = createBanner(host, container);
+        handle.setVisible(true);
+        handle.load(request);
+        new YandexSdkAdapter.BannerListener(sdk.bannerCallbacks.get(0))
+            .onAdFailedToLoad(new AdRequestError(7, "offline", "test"));
+        assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
+        handle.load(request);
+        sdk.bannerCallbacks.get(1).loaded();
+        AdError expected = AdError.create(7, "offline", Optional.of("test"));
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, event -> ((AdLoadFailed) event).error().equals(expected))
+            .assertValueAt(2, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
+    public void destroySuppressesLateSdkEvents() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        handle.destroy();
+        callback.loaded();
+        callback.failed(AdError.create(7, "offline", Optional.empty()));
+        callback.clicked();
+        callback.impression(Optional.empty());
+        handle.events().test().assertValue(BannerCreated.class::isInstance).assertNotComplete();
+        plugin.events().test().assertValueCount(2);
+      }
+    }
+
+    @Test
+    public void bannerRejectsNullRequest() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        assertThrows(NullPointerException.class, () -> handle.load(null));
+        assertEquals(0, sdk.bannerRequests.size());
+      }
+    }
+
+    @Test
+    public void bannerCommandsRejectWorkerThread() throws Exception {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        Preconditions.runOnWorker(
+            () -> {
+              assertThrows(IllegalStateException.class, () -> handle.load(request));
+              assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+              assertThrows(IllegalStateException.class, handle::destroy);
+            });
+        assertEquals(0, sdk.bannerRequests.size());
+        assertEquals(0, sdk.bannerReleases);
+      }
+    }
+
+    @Test
+    public void pendingBannerRejectsLoad() {
+      initialize();
+      BannerHandle handle = plugin.createBanner(settings().build());
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+      handle.events().test().assertNoValues();
+    }
+
+    @Test
+    public void destroyedBannerRejectsLoad() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.destroy();
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertEquals(0, sdk.bannerRequests.size());
+      }
+    }
+
+    @Test
+    public void disabledLocationTrackingRejectsTargetedBannerRequest() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        AdTargeting targeting = AdTargeting.builder().setLocation(new Location("gps")).build();
+        AdRequest targeted =
+            AdRequest.builder().setAdUnitId("test").setTargeting(targeting).build();
+        assertThrows(IllegalArgumentException.class, () -> handle.load(targeted));
+        assertEquals(0, sdk.bannerRequests.size());
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
+      }
     }
 
     private BannerHandle createBanner(Activity host, ViewGroup container) {

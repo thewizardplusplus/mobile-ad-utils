@@ -4,6 +4,10 @@ import android.app.Activity;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
+import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
+import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
+import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
 import io.reactivex.rxjava3.processors.FlowableProcessor;
@@ -16,12 +20,16 @@ public final class BannerHandle {
   private final UUID id = UUID.randomUUID();
   private final Flowable<AdEvent> events;
   private final Scheduler scheduler;
-
+  private final boolean locationTracking;
   private final FlowableProcessor<AdEvent> source;
   private Optional<BannerLayout> layout = Optional.empty();
-  private boolean destroyed;
+  private volatile boolean destroyed;
 
-  BannerHandle(@NonNull FlowableProcessor<AdEvent> source, @NonNull Scheduler scheduler) {
+  BannerHandle(
+      @NonNull FlowableProcessor<AdEvent> source,
+      @NonNull Scheduler scheduler,
+      boolean locationTracking) {
+    this.locationTracking = locationTracking;
     this.source = source;
     Optional<UUID> origin = Optional.of(id);
     events = source.filter(event -> origin.equals(event.adInstanceId()));
@@ -52,6 +60,43 @@ public final class BannerHandle {
   @NonNull
   private BannerLayout requireLayout() {
     return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
+  }
+
+  /** Starts loading a created banner. The SDK manages subsequent refreshes. */
+  @MainThread
+  public void load(@NonNull AdRequest request) {
+    ThreadUtils.requireMainThread("BannerHandle.load()");
+    Objects.requireNonNull(request, "request");
+    request.validateLocation(locationTracking);
+    requireLayout().banner.loader().load(request, new BannerEvents());
+  }
+
+  private final class BannerEvents implements SdkAdapter.BannerCallback {
+    @Override
+    public void loaded() {
+      publish(AdLoaded.create(id));
+    }
+
+    @Override
+    public void failed(@NonNull AdError error) {
+      publish(AdLoadFailed.create(id, error));
+    }
+
+    @Override
+    public void clicked() {
+      publish(AdClicked.create(id));
+    }
+
+    @Override
+    public void impression(@NonNull Optional<AdImpression.ImpressionData> data) {
+      publish(AdImpression.create(id, data));
+    }
+
+    private void publish(@NonNull AdEvent event) {
+      if (!destroyed) {
+        source.onNext(event);
+      }
+    }
   }
 
   /** Shows or hides the entire banner after creation. */

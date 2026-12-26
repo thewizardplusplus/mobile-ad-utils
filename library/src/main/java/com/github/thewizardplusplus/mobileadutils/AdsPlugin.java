@@ -95,7 +95,7 @@ public final class AdsPlugin {
     ThreadUtils.requireMainThread("AdsPlugin.createBanner()");
     Objects.requireNonNull(settings, "settings");
     requireInitialized();
-    BannerHandle handle = new BannerHandle(source, scheduler);
+    BannerHandle handle = new BannerHandle(source, scheduler, privacy.get().locationTracking());
     new Handler(Looper.getMainLooper())
         .post(() -> handle.create(settings, activities.current(options.hostActivity()), sdk));
     return handle;

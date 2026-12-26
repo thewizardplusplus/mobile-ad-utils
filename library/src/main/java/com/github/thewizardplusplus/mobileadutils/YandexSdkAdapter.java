@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
+import com.yandex.mobile.ads.banner.BannerAdEventListener;
 import com.yandex.mobile.ads.banner.BannerAdSize;
 import com.yandex.mobile.ads.banner.BannerAdView;
 import com.yandex.mobile.ads.common.AdRequestError;
@@ -37,7 +38,14 @@ final class YandexSdkAdapter implements SdkAdapter {
             size.getHeight(host),
             size.getWidthInPixels(host),
             size.getHeightInPixels(host)),
-        view::destroy);
+        (request, callback) -> {
+          view.setBannerAdEventListener(new BannerListener(callback));
+          view.loadAd(toSdkRequest(request));
+        },
+        () -> {
+          view.setBannerAdEventListener(null);
+          view.destroy();
+        });
   }
 
   @Override
@@ -91,6 +99,34 @@ final class YandexSdkAdapter implements SdkAdapter {
     return Optional.ofNullable(data)
         .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
         .map(ImpressionData::create);
+  }
+
+  static final class BannerListener implements BannerAdEventListener {
+    private final BannerCallback callback;
+
+    BannerListener(@NonNull BannerCallback callback) {
+      this.callback = Objects.requireNonNull(callback, "callback");
+    }
+
+    @Override
+    public void onAdLoaded() {
+      callback.loaded();
+    }
+
+    @Override
+    public void onAdFailedToLoad(@NonNull AdRequestError error) {
+      callback.failed(loadError(error));
+    }
+
+    @Override
+    public void onAdClicked() {
+      callback.clicked();
+    }
+
+    @Override
+    public void onImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
+      callback.impression(impressionData(data));
+    }
   }
 
   static final class LoadListener implements InterstitialAdLoadListener, RewardedAdLoadListener {
