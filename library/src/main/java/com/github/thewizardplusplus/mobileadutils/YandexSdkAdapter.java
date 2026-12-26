@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
+import com.yandex.mobile.ads.banner.BannerAdEventListener;
 import com.yandex.mobile.ads.banner.BannerAdSize;
 import com.yandex.mobile.ads.banner.BannerAdView;
 import com.yandex.mobile.ads.common.AdRequestError;
@@ -36,7 +37,15 @@ final class YandexSdkAdapter implements SdkAdapter {
             size.getWidth(host),
             size.getHeight(host),
             size.getWidthInPixels(host),
-            size.getHeightInPixels(host)));
+            size.getHeightInPixels(host)),
+        (request, callback) -> {
+          view.setBannerAdEventListener(new BannerListener(callback));
+          view.loadAd(toSdkRequest(request));
+        },
+        () -> {
+          view.setBannerAdEventListener(null);
+          view.destroy();
+        });
   }
 
   @Override
@@ -77,6 +86,49 @@ final class YandexSdkAdapter implements SdkAdapter {
     return builder.build();
   }
 
+  @NonNull
+  private static AdError loadError(@NonNull AdRequestError error) {
+    Objects.requireNonNull(error, "error");
+    return AdError.create(
+        error.getCode(), error.getDescription(), Optional.ofNullable(error.getAdUnitId()));
+  }
+
+  @NonNull
+  private static Optional<ImpressionData> impressionData(
+      @Nullable com.yandex.mobile.ads.common.ImpressionData data) {
+    return Optional.ofNullable(data)
+        .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
+        .map(ImpressionData::create);
+  }
+
+  static final class BannerListener implements BannerAdEventListener {
+    private final BannerCallback callback;
+
+    BannerListener(@NonNull BannerCallback callback) {
+      this.callback = Objects.requireNonNull(callback, "callback");
+    }
+
+    @Override
+    public void onAdLoaded() {
+      callback.loaded();
+    }
+
+    @Override
+    public void onAdFailedToLoad(@NonNull AdRequestError error) {
+      callback.failed(loadError(error));
+    }
+
+    @Override
+    public void onAdClicked() {
+      callback.clicked();
+    }
+
+    @Override
+    public void onImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
+      callback.impression(impressionData(data));
+    }
+  }
+
   static final class LoadListener implements InterstitialAdLoadListener, RewardedAdLoadListener {
     private final LoadCallback callback;
 
@@ -97,10 +149,7 @@ final class YandexSdkAdapter implements SdkAdapter {
 
     @Override
     public void onAdFailedToLoad(@NonNull AdRequestError error) {
-      Objects.requireNonNull(error, "error");
-      callback.failed(
-          AdError.create(
-              error.getCode(), error.getDescription(), Optional.ofNullable(error.getAdUnitId())));
+      callback.failed(loadError(error));
     }
   }
 
@@ -140,10 +189,7 @@ final class YandexSdkAdapter implements SdkAdapter {
 
     @Override
     public void onAdImpression(@Nullable com.yandex.mobile.ads.common.ImpressionData data) {
-      callback.impression(
-          Optional.ofNullable(data)
-              .map(com.yandex.mobile.ads.common.ImpressionData::getRawData)
-              .map(ImpressionData::create));
+      callback.impression(impressionData(data));
     }
   }
 

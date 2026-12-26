@@ -21,9 +21,33 @@ interface SdkAdapter {
     abstract BannerSize size();
 
     @NonNull
-    static Banner create(@NonNull View view, @NonNull BannerSize size) {
-      return new AutoValue_SdkAdapter_Banner(view, size);
+    abstract BannerLoader loader();
+
+    @NonNull
+    abstract Runnable release();
+
+    @NonNull
+    static Banner create(
+        @NonNull View view,
+        @NonNull BannerSize size,
+        @NonNull BannerLoader loader,
+        @NonNull Runnable release) {
+      return new AutoValue_SdkAdapter_Banner(view, size, loader, release);
     }
+  }
+
+  interface BannerLoader {
+    void load(@NonNull AdRequest request, @NonNull BannerCallback callback);
+  }
+
+  interface BannerCallback {
+    void loaded();
+
+    void failed(@NonNull AdError error);
+
+    void clicked();
+
+    void impression(@NonNull Optional<ImpressionData> data);
   }
 
   interface LoadCallback {

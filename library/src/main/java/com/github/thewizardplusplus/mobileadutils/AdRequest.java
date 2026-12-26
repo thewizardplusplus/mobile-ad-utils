@@ -21,6 +21,12 @@ public abstract class AdRequest {
   @NonNull
   public abstract Optional<AdTargeting> targeting();
 
+  void validateLocation(boolean locationTracking) {
+    if (!locationTracking && targeting().flatMap(AdTargeting::location).isPresent()) {
+      throw new IllegalArgumentException("Location tracking is disabled");
+    }
+  }
+
   /** Collects request options. */
   @AutoValue.Builder
   public abstract static class Builder {
