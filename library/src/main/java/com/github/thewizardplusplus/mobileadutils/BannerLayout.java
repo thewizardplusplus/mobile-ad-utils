@@ -70,12 +70,15 @@ final class BannerLayout {
         new FrameLayout.LayoutParams(size.widthPx(), size.heightPx(), placement.gravity);
     boolean centered =
         (placement.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL;
+    // FrameLayout shifts a centered child by the full leftMargin - rightMargin difference.
+    // Unequal insets shift the safe area center by only half that difference, so we use
+    // padding on a wrapper to center the banner within the safe area.
+    // https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/core/java/android/widget/FrameLayout.java#303
     if (container instanceof FrameLayout && (!centered || margins.left == margins.right)) {
       params.setMargins(margins.left, margins.top, margins.right, margins.bottom);
       container.addView(view, params);
     } else {
       FrameLayout frame = new FrameLayout(container.getContext());
-      // Padding keeps the center aligned with the safe area even with asymmetric insets.
       frame.setPadding(margins.left, margins.top, margins.right, margins.bottom);
       frame.addView(view, params);
       frame.setVisibility(View.GONE);
