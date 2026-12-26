@@ -32,9 +32,7 @@ android {
 dependencies {
     api("androidx.annotation:annotation:1.11.0")
     api("io.reactivex.rxjava3:rxjava:3.1.12")
-    // Keep the existing Core version. Core 1.20 requires compileSdk 37 and AGP 9.1.
-    //noinspection GradleDependency
-    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core:1.20.0")
     implementation("androidx.startup:startup-runtime:1.2.0")
     implementation("io.reactivex.rxjava3:rxandroid:3.0.2")
     implementation("com.yandex.android:mobileads:8.6.0")
