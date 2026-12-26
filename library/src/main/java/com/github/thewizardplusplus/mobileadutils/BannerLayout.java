@@ -87,8 +87,15 @@ final class BannerLayout {
   // Only the part of a system bar still overlapping the padded content needs a margin.
   @NonNull
   private static Insets remainingInsets(@NonNull ViewGroup container) {
-    View root = container.getRootView();
-    Insets bars = systemBars(container);
+    WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(container);
+    if (insets == null) {
+      return Insets.NONE;
+    }
+
+    final Insets bars =
+        insets.getInsets(
+            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+    final View root = container.getRootView();
     int[] location = new int[2];
     container.getLocationInWindow(location);
 
@@ -101,15 +108,5 @@ final class BannerLayout {
         Math.max(0, bars.top - top),
         Math.max(0, bars.right - (root.getWidth() - right)),
         Math.max(0, bars.bottom - (root.getHeight() - bottom)));
-  }
-
-  @NonNull
-  private static Insets systemBars(@NonNull View container) {
-    WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(container);
-    if (insets == null) {
-      return Insets.NONE;
-    }
-    return insets.getInsets(
-        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
   }
 }
