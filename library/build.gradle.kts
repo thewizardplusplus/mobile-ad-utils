@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.github.thewizardplusplus.mobileadutils"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         // Optional (API 24) and Instant (API 26) are both available natively.
