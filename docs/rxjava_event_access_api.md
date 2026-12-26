@@ -49,7 +49,7 @@ This specification defines RxJava 3 access to the plugin events previously defin
 - `BannerCreated`
   - `BannerSize size` — calculated banner dimensions; the handle can accept a load request.
 - `BannerCreationFailed`
-  - `PluginError error` — plugin-side creation failure.
+  - `BannerCreationError error` — plugin-side creation failure.
 - `AdLoaded`
   - Banner refreshes may produce multiple events over one handle's lifetime.
 - `AdLoadFailed`

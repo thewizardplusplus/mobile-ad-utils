@@ -54,6 +54,8 @@ Reuse `FullscreenHandle` for `createRewarded()` and map the SDK reward callback 
 
 ## 7. Create and place a sticky banner
 
+**Status:** Complete. Robolectric tests verified hidden placement in selected and default containers, padding and inset handling, and replay of the calculated dimensions in `BannerCreated`. A Yandex adapter test checked the configured sticky view's size before loading an ad.
+
 Implement `createBanner()`, resolve the container, and create the initially hidden banner view. Publish its calculated dimensions in `BannerCreated`.
 
 **Verify:** In a test activity, create the banner in a selected container. Check that the view is attached and hidden and that the handle emits `BannerCreated` with the expected size.

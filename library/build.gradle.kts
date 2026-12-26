@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.github.thewizardplusplus.mobileadutils"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         // Optional (API 24) and Instant (API 26) are both available natively.
@@ -32,6 +32,7 @@ android {
 dependencies {
     api("androidx.annotation:annotation:1.11.0")
     api("io.reactivex.rxjava3:rxjava:3.1.12")
+    implementation("androidx.core:core:1.20.0")
     implementation("androidx.startup:startup-runtime:1.2.0")
     implementation("io.reactivex.rxjava3:rxandroid:3.0.2")
     implementation("com.yandex.android:mobileads:8.6.0")

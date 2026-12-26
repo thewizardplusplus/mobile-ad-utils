@@ -1,5 +1,7 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import android.os.Handler;
+import android.os.Looper;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.startup.AppInitializer;
@@ -86,6 +88,23 @@ public final class AdsPlugin {
         });
   }
 
+  /** Schedules creation of a hidden sticky banner in the resumed activity. */
+  @NonNull
+  @MainThread
+  public BannerHandle createBanner(@NonNull BannerOptions settings) {
+    ThreadUtils.requireMainThread("AdsPlugin.createBanner()");
+    Objects.requireNonNull(settings, "settings");
+    requireInitialized();
+    BannerHandle handle = new BannerHandle(source, scheduler);
+    new Handler(Looper.getMainLooper())
+        .post(
+            () ->
+                source.onNext(
+                    BannerLayout.create(
+                        handle.id(), settings, activities.current(options.hostActivity()), sdk)));
+    return handle;
+  }
+
   /** Creates an interstitial after SDK initialization completes. */
   @NonNull
   @MainThread
@@ -104,15 +123,19 @@ public final class AdsPlugin {
 
   @NonNull
   private FullscreenHandle createFullscreen(@NonNull Supplier<SdkAdapter.FullscreenLoader> loader) {
-    if (!initialized) {
-      throw new IllegalStateException("SDK initialization is incomplete");
-    }
+    requireInitialized();
     return new FullscreenHandle(
         source,
         scheduler,
         loader.get(),
         () -> activities.current(options.hostActivity()),
         privacy.get().locationTracking());
+  }
+
+  private void requireInitialized() {
+    if (!initialized) {
+      throw new IllegalStateException("SDK initialization is incomplete");
+    }
   }
 
   /** Returns retained and future events on the configured scheduler. */

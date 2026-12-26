@@ -19,11 +19,10 @@ For event payloads and subscriptions, see [RxJava event access](rxjava_event_acc
   - Measure available width and apply placement within the selected container. Destroying the banner removes only the views added by the plugin.
   - `BannerWidth width`
     - `BannerWidth.available()` — available application width.
-    - `BannerWidth.fraction(double fraction)` — fraction of available width; `0 < fraction <= 1`.
+    - `BannerWidth.fraction(double ratio)` — fraction of available width; `0 < ratio <= 1`.
     - `BannerWidth.dp(int width)` — explicit positive width in dp.
   - `BannerPlacement placement`
-    - Supports top or bottom placement.
-    - Supports left, center, or right alignment.
+    - Choose `TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, or `BOTTOM_RIGHT`. Left and right refer to physical edges in both layout directions.
   - Available width excludes container padding and applicable system insets, counting insets already applied by the host only once.
 
 - `BannerSize`
