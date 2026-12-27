@@ -727,6 +727,28 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void lateSuccessFromFailedAttemptDoesNotCompleteRetry() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      SdkAdapter.LoadCallback first = sdk.loads.get(0);
+      first.failed(AdError.create(7, "offline", Optional.of("test")));
+      handle.load(request);
+      first.loaded(new RecordingSdk.RecordingAd());
+      sdk.loads.get(1).loaded(new RecordingSdk.RecordingAd());
+
+      handle
+          .events()
+          .test()
+          .assertValueCount(3)
+          .assertValueAt(0, AdLoadFailed.class::isInstance)
+          .assertValueAt(
+              1, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdLoaded"))
+          .assertValueAt(2, AdLoaded.class::isInstance);
+    }
+
+    @Test
     public void failedLoadCanBeRetriedSuccessfully() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();

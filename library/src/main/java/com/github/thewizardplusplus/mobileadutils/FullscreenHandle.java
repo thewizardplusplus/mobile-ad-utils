@@ -25,9 +25,7 @@ import java.util.function.Supplier;
 
 /** Owns one fullscreen ad and filters its events from the shared replay history. */
 public final class FullscreenHandle {
-  private final UUID id = UUID.randomUUID();
-  private final FlowableProcessor<AdEvent> source;
-  private final Scheduler scheduler;
+  private final HandleEvents handleEvents;
   private final SdkAdapter.FullscreenLoader sdk;
   private final boolean locationTracking;
   private final Supplier<Optional<Activity>> currentActivity;
@@ -50,8 +48,7 @@ public final class FullscreenHandle {
       @NonNull SdkAdapter.FullscreenLoader sdk,
       @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
-    this.source = Objects.requireNonNull(source, "source");
-    this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+    handleEvents = new HandleEvents(source, scheduler);
     this.sdk = Objects.requireNonNull(sdk, "sdk");
     this.currentActivity = Objects.requireNonNull(currentActivity, "currentActivity");
     this.locationTracking = locationTracking;
@@ -67,45 +64,46 @@ public final class FullscreenHandle {
       throw new IllegalStateException("Cannot load in state " + state);
     }
     state = State.LOADING;
-    sdk.load(
-        request,
-        new SdkAdapter.LoadCallback() {
-          private final UUID operationId = UUID.randomUUID();
-          private boolean completed;
+    sdk.load(request, new LoadEvents());
+  }
 
-          private boolean firstCallback(@NonNull String name) {
-            Objects.requireNonNull(name, "name");
-            if (state == State.DESTROYED) {
-              return false;
-            }
-            if (completed) {
-              source.onNext(
-                  UnexpectedSdkCallback.create(name, Optional.of(id), Optional.of(operationId)));
-              return false;
-            }
-            completed = true;
-            return true;
-          }
+  private final class LoadEvents implements SdkAdapter.LoadCallback {
+    private final UUID operationId = UUID.randomUUID();
+    private boolean completed;
 
-          @Override
-          public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
-            Objects.requireNonNull(loaded, "loaded");
-            if (firstCallback("onAdLoaded")) {
-              ad = Optional.of(loaded);
-              state = State.READY;
-              source.onNext(AdLoaded.create(id));
-            }
-          }
+    private boolean firstCallback(@NonNull String name) {
+      Objects.requireNonNull(name, "name");
+      if (state == State.DESTROYED) {
+        return false;
+      }
+      if (completed) {
+        handleEvents.publish(
+            UnexpectedSdkCallback.create(
+                name, Optional.of(handleEvents.id()), Optional.of(operationId)));
+        return false;
+      }
+      completed = true;
+      return true;
+    }
 
-          @Override
-          public void failed(@NonNull AdError error) {
-            Objects.requireNonNull(error, "error");
-            if (firstCallback("onAdFailedToLoad")) {
-              state = State.IDLE;
-              source.onNext(AdLoadFailed.create(id, error));
-            }
-          }
-        });
+    @Override
+    public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
+      Objects.requireNonNull(loaded, "loaded");
+      if (firstCallback("onAdLoaded")) {
+        ad = Optional.of(loaded);
+        state = State.READY;
+        handleEvents.publish(AdLoaded.create(handleEvents.id()));
+      }
+    }
+
+    @Override
+    public void failed(@NonNull AdError error) {
+      Objects.requireNonNull(error, "error");
+      if (firstCallback("onAdFailedToLoad")) {
+        state = State.IDLE;
+        handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
+      }
+    }
   }
 
   /** Consumes the loaded ad and attempts to display it in the current resumed activity. */
@@ -118,88 +116,87 @@ public final class FullscreenHandle {
     Optional<Activity> activity = currentActivity.get();
     if (!activity.isPresent()) {
       finish();
-      source.onNext(AdShowFailed.create(id, AdError.noResumedActivity()));
+      handleEvents.publish(AdShowFailed.create(handleEvents.id(), AdError.noResumedActivity()));
       return;
     }
     state = State.SHOWING;
-    ad.get()
-        .show(
-            activity.get(),
-            new SdkAdapter.ShowCallback() {
-              private final UUID operationId = UUID.randomUUID();
+    ad.get().show(activity.get(), new ShowEvents());
+  }
 
-              private boolean earned;
+  private final class ShowEvents implements SdkAdapter.ShowCallback {
+    private final UUID operationId = UUID.randomUUID();
 
-              private void unexpected(@NonNull String name) {
-                Objects.requireNonNull(name, "name");
-                if (state != State.DESTROYED) {
-                  source.onNext(
-                      UnexpectedSdkCallback.create(
-                          name, Optional.of(id), Optional.of(operationId)));
-                }
-              }
+    private boolean earned;
 
-              @Override
-              public void shown() {
-                if (state != State.SHOWING) {
-                  unexpected("onAdShown");
-                  return;
-                }
-                state = State.SHOWN;
-                source.onNext(AdShown.create(id));
-              }
+    private void unexpected(@NonNull String name) {
+      Objects.requireNonNull(name, "name");
+      if (state != State.DESTROYED) {
+        handleEvents.publish(
+            UnexpectedSdkCallback.create(
+                name, Optional.of(handleEvents.id()), Optional.of(operationId)));
+      }
+    }
 
-              @Override
-              public void clicked() {
-                if (state != State.SHOWING && state != State.SHOWN) {
-                  unexpected("onAdClicked");
-                  return;
-                }
-                source.onNext(AdClicked.create(id));
-              }
+    @Override
+    public void shown() {
+      if (state != State.SHOWING) {
+        unexpected("onAdShown");
+        return;
+      }
+      state = State.SHOWN;
+      handleEvents.publish(AdShown.create(handleEvents.id()));
+    }
 
-              @Override
-              public void impression(@NonNull Optional<ImpressionData> data) {
-                Objects.requireNonNull(data, "data");
-                if (state != State.SHOWING && state != State.SHOWN) {
-                  unexpected("onAdImpression");
-                  return;
-                }
-                source.onNext(AdImpression.create(id, data));
-              }
+    @Override
+    public void clicked() {
+      if (state != State.SHOWING && state != State.SHOWN) {
+        unexpected("onAdClicked");
+        return;
+      }
+      handleEvents.publish(AdClicked.create(handleEvents.id()));
+    }
 
-              @Override
-              public synchronized void rewarded(@NonNull Reward reward) {
-                Objects.requireNonNull(reward, "reward");
-                if (earned || (state != State.SHOWING && state != State.SHOWN)) {
-                  unexpected("onRewarded");
-                  return;
-                }
-                earned = true;
-                source.onNext(RewardEarned.create(id, reward));
-              }
+    @Override
+    public void impression(@NonNull Optional<ImpressionData> data) {
+      Objects.requireNonNull(data, "data");
+      if (state != State.SHOWING && state != State.SHOWN) {
+        unexpected("onAdImpression");
+        return;
+      }
+      handleEvents.publish(AdImpression.create(handleEvents.id(), data));
+    }
 
-              @Override
-              public void dismissed() {
-                if (state != State.SHOWN && state != State.SHOWING) {
-                  unexpected("onAdDismissed");
-                  return;
-                }
-                finish();
-                source.onNext(AdDismissed.create(id));
-              }
+    @Override
+    public synchronized void rewarded(@NonNull Reward reward) {
+      Objects.requireNonNull(reward, "reward");
+      if (earned || (state != State.SHOWING && state != State.SHOWN)) {
+        unexpected("onRewarded");
+        return;
+      }
+      earned = true;
+      handleEvents.publish(RewardEarned.create(handleEvents.id(), reward));
+    }
 
-              @Override
-              public void failed(@NonNull AdError error) {
-                Objects.requireNonNull(error, "error");
-                if (state != State.SHOWING && state != State.SHOWN) {
-                  unexpected("onAdFailedToShow");
-                  return;
-                }
-                finish();
-                source.onNext(AdShowFailed.create(id, error));
-              }
-            });
+    @Override
+    public void dismissed() {
+      if (state != State.SHOWN && state != State.SHOWING) {
+        unexpected("onAdDismissed");
+        return;
+      }
+      finish();
+      handleEvents.publish(AdDismissed.create(handleEvents.id()));
+    }
+
+    @Override
+    public void failed(@NonNull AdError error) {
+      Objects.requireNonNull(error, "error");
+      if (state != State.SHOWING && state != State.SHOWN) {
+        unexpected("onAdFailedToShow");
+        return;
+      }
+      finish();
+      handleEvents.publish(AdShowFailed.create(handleEvents.id(), error));
+    }
   }
 
   private void finish() {
@@ -226,14 +223,12 @@ public final class FullscreenHandle {
   /** Returns this handle's events on the configured scheduler. */
   @NonNull
   public Flowable<AdEvent> events() {
-    return events(scheduler);
+    return handleEvents.events();
   }
 
   /** Returns this handle's events on the supplied scheduler. */
   @NonNull
   public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
-    return source
-        .filter(event -> event.adInstanceId().filter(id::equals).isPresent())
-        .observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
+    return handleEvents.events(deliveryScheduler);
   }
 }
