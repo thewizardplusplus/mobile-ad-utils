@@ -2,10 +2,13 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.view.View;
+import android.view.ViewGroup;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -14,6 +17,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdDismissed;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
+import com.github.thewizardplusplus.mobileadutils.events.BannerCreated;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import java.util.List;
@@ -34,6 +38,11 @@ public final class YandexSmokeTest {
   private final List<AdEvent> observed = new CopyOnWriteArrayList<>();
   private ActivityScenario<SmokeActivity> scenario;
   private AdsPlugin plugin;
+  private FullscreenHandle fullscreen;
+  private BannerHandle banner;
+  private ViewGroup container;
+  private View first;
+  private View second;
 
   private void record(AdEvent event) {
     observed.add(event);
@@ -86,8 +95,6 @@ public final class YandexSmokeTest {
     showFullscreen(true);
   }
 
-  private FullscreenHandle fullscreen;
-
   private void showFullscreen(boolean rewarded) throws InterruptedException {
     scenario.onActivity(
         activity -> {
@@ -121,5 +128,53 @@ public final class YandexSmokeTest {
     } finally {
       instrumentation.removeMonitor(monitor);
     }
+  }
+
+  @Test
+  public void stickyBannerLoadsHiddenAndPreservesHostChildren() throws InterruptedException {
+    scenario.onActivity(
+        activity -> {
+          container = activity.findViewById(android.R.id.content);
+          first = new View(activity);
+          second = new View(activity);
+          container.addView(first);
+          container.addView(second);
+          banner =
+              plugin.createBanner(
+                  BannerOptions.builder()
+                      .setContainer(container)
+                      .setWidth(BannerWidth.available())
+                      .setPlacement(BannerPlacement.BOTTOM_CENTER)
+                      .build());
+          subscriptions.add(banner.events().subscribe(this::record));
+        });
+    try {
+      expect(BannerCreated.class, 30);
+      scenario.onActivity(
+          activity -> {
+            assertEquals("Observed " + observed, 3, container.getChildCount());
+            assertEquals(
+                "Observed " + observed, View.GONE, container.getChildAt(2).getVisibility());
+            banner.load(AdRequest.builder().setAdUnitId("demo-banner-yandex").build());
+          });
+      expect(AdLoaded.class, 90);
+      scenario.onActivity(
+          activity -> {
+            View view = container.getChildAt(2);
+            assertEquals("Observed " + observed, View.GONE, view.getVisibility());
+            banner.setVisible(true);
+            assertEquals("Observed " + observed, View.VISIBLE, view.getVisibility());
+            banner.setVisible(false);
+            assertEquals("Observed " + observed, View.GONE, view.getVisibility());
+          });
+    } finally {
+      scenario.onActivity(activity -> banner.destroy());
+    }
+    scenario.onActivity(
+        activity -> {
+          assertEquals("Observed " + observed, 2, container.getChildCount());
+          assertSame("Observed " + observed, first, container.getChildAt(0));
+          assertSame("Observed " + observed, second, container.getChildAt(1));
+        });
   }
 }
