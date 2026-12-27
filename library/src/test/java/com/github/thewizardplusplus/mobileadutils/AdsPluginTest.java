@@ -1123,6 +1123,40 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void bothHandleTypesDeliverOnlyOnTheSelectedScheduler() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle fullscreen = plugin.createRewarded();
+      BannerHandle banner =
+          plugin.createBanner(
+              BannerOptions.builder()
+                  .setWidth(BannerWidth.available())
+                  .setPlacement(BannerPlacement.BOTTOM_RIGHT)
+                  .build());
+      assertThrows(NullPointerException.class, () -> fullscreen.events(null));
+      assertThrows(NullPointerException.class, () -> banner.events(null));
+      TestScheduler explicit = new TestScheduler();
+      var defaultFullscreen = fullscreen.events().test();
+      var defaultBanner = banner.events().test();
+      var explicitFullscreen = fullscreen.events(explicit).test();
+      var explicitBanner = banner.events(explicit).test();
+      fullscreen.load(AdRequest.builder().setAdUnitId("test").build());
+      sdk.rewardedLoads.get(0).loaded(new RecordingSdk.RecordingAd());
+      // No resumed activity, so creation publishes a failure on the banner handle.
+      shadowOf(Looper.getMainLooper()).idle();
+      explicitFullscreen.assertEmpty();
+      explicitBanner.assertEmpty();
+      explicit.triggerActions();
+      explicitFullscreen.assertValue(AdLoaded.class::isInstance);
+      explicitBanner.assertValue(BannerCreationFailed.class::isInstance);
+      defaultFullscreen.assertEmpty();
+      defaultBanner.assertEmpty();
+      scheduler.triggerActions();
+      defaultFullscreen.assertValueSequence(explicitFullscreen.values());
+      defaultBanner.assertValueSequence(explicitBanner.values());
+    }
+
+    @Test
     public void pendingInitializationPublishesNoEvents() {
       TestSubscriber<AdEvent> subscriber = subscribeImmediately();
       plugin.initialize(GRANTED);
