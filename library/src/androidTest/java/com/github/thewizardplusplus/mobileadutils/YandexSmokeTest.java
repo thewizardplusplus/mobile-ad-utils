@@ -1,5 +1,6 @@
 package com.github.thewizardplusplus.mobileadutils;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -15,72 +16,110 @@ import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
-import io.reactivex.rxjava3.subscribers.TestSubscriber;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
 /** Verifies the asynchronous SDK callback on an Android emulator. */
 @RunWith(AndroidJUnit4.class)
 public final class YandexSmokeTest {
+  private final CompositeDisposable subscriptions = new CompositeDisposable();
+  private final BlockingQueue<AdEvent> transitions = new LinkedBlockingQueue<>();
+  private final List<AdEvent> observed = new CopyOnWriteArrayList<>();
+  private ActivityScenario<SmokeActivity> scenario;
+  private AdsPlugin plugin;
+
+  private void record(AdEvent event) {
+    observed.add(event);
+    if (!(event instanceof AdClicked || event instanceof AdImpression)) {
+      transitions.add(event);
+    }
+  }
+
+  private void expect(Class<? extends AdEvent> type, int seconds) throws InterruptedException {
+    AdEvent next = transitions.poll(seconds, TimeUnit.SECONDS);
+    assertTrue(
+        "Expected " + type.getSimpleName() + ", observed " + observed, type.isInstance(next));
+  }
+
+  /** Starts a fresh host and waits for the real SDK before creating any handles. */
+  @Before
+  public void initialize() throws InterruptedException {
+    scenario = ActivityScenario.launch(SmokeActivity.class);
+    scenario.onActivity(
+        activity -> {
+          plugin = new AdsPlugin(PluginOptions.builder().setContext(activity).build());
+          subscriptions.add(plugin.events().take(1).subscribe(this::record));
+          plugin.initialize(
+              PrivacyOptions.builder()
+                  .setUserConsent(ConsentStatus.DENIED)
+                  .setAgeRestricted(false)
+                  .setLocationTracking(false)
+                  .build());
+        });
+    expect(SdkInitialized.class, 60);
+  }
+
+  /** Stops event collection and releases the host even after a timeout. */
+  @After
+  public void close() {
+    subscriptions.dispose();
+    if (scenario != null) {
+      scenario.close();
+    }
+  }
+
   @Test
   public void realSdkInitializesLoadsShowsAndDismissesTestInterstitial()
       throws InterruptedException {
-    TestSubscriber<SdkInitialized> initialized = new TestSubscriber<>();
-    AtomicReference<AdsPlugin> instance = new AtomicReference<>();
-    CompositeDisposable subscriptions = new CompositeDisposable();
-    try (ActivityScenario<SmokeActivity> scenario = ActivityScenario.launch(SmokeActivity.class)) {
-      scenario.onActivity(
-          activity -> {
-            AdsPlugin plugin = new AdsPlugin(PluginOptions.builder().setContext(activity).build());
-            instance.set(plugin);
-            plugin.events().ofType(SdkInitialized.class).take(1).subscribe(initialized);
-            plugin.initialize(
-                PrivacyOptions.builder()
-                    .setUserConsent(ConsentStatus.DENIED)
-                    .setAgeRestricted(false)
-                    .setLocationTracking(false)
-                    .build());
-          });
-      initialized.awaitDone(60, TimeUnit.SECONDS).assertValueCount(1).assertComplete();
-      AtomicReference<FullscreenHandle> interstitial = new AtomicReference<>();
-      BlockingQueue<AdEvent> events = new LinkedBlockingQueue<>();
-      scenario.onActivity(
-          activity -> {
-            FullscreenHandle handle = instance.get().createInterstitial();
-            interstitial.set(handle);
-            subscriptions.add(
-                handle
-                    .events()
-                    .filter(event -> !(event instanceof AdClicked || event instanceof AdImpression))
-                    .take(3)
-                    .subscribe(events::add));
-            handle.load(AdRequest.builder().setAdUnitId("demo-interstitial-yandex").build());
-          });
-      AdEvent loaded = events.poll(90, TimeUnit.SECONDS);
-      assertTrue("Expected AdLoaded, received " + loaded, loaded instanceof AdLoaded);
-      Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-      Instrumentation.ActivityMonitor monitor =
-          instrumentation.addMonitor("com.yandex.mobile.ads.common.AdActivity", null, false);
-      try {
-        scenario.onActivity(activity -> interstitial.get().show());
-        AdEvent shown = events.poll(30, TimeUnit.SECONDS);
-        assertTrue("Expected AdShown, received " + shown, shown instanceof AdShown);
-        Activity adScreen = monitor.waitForActivityWithTimeout(TimeUnit.SECONDS.toMillis(30));
-        assertNotNull("Yandex did not open the interstitial activity", adScreen);
-        // Close the real SDK screen through Android, independent of the served creative's UI.
-        instrumentation.runOnMainSync(adScreen::finish);
-        AdEvent dismissed = events.poll(30, TimeUnit.SECONDS);
-        assertTrue("Expected AdDismissed, received " + dismissed, dismissed instanceof AdDismissed);
-      } finally {
-        instrumentation.removeMonitor(monitor);
+    showFullscreen(false);
+  }
+
+  @Test
+  public void rewardedDemoOnlyCountsConfirmationBeforeDismissal() throws InterruptedException {
+    showFullscreen(true);
+  }
+
+  private FullscreenHandle fullscreen;
+
+  private void showFullscreen(boolean rewarded) throws InterruptedException {
+    scenario.onActivity(
+        activity -> {
+          fullscreen = rewarded ? plugin.createRewarded() : plugin.createInterstitial();
+          subscriptions.add(fullscreen.events().subscribe(this::record));
+          String unit = rewarded ? "demo-rewarded-yandex" : "demo-interstitial-yandex";
+          fullscreen.load(AdRequest.builder().setAdUnitId(unit).build());
+        });
+    expect(AdLoaded.class, 90);
+    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    Instrumentation.ActivityMonitor monitor =
+        instrumentation.addMonitor("com.yandex.mobile.ads.common.AdActivity", null, false);
+    try {
+      scenario.onActivity(activity -> fullscreen.show());
+      expect(AdShown.class, 30);
+      Activity screen = monitor.waitForActivityWithTimeout(TimeUnit.SECONDS.toMillis(30));
+      assertNotNull("Missing Yandex activity, observed " + observed, screen);
+      // Give the creative time to confirm a reward or dismiss itself.
+      AdEvent result = rewarded ? transitions.poll(60, TimeUnit.SECONDS) : null;
+      boolean confirmed = result instanceof RewardEarned;
+      if (!(result instanceof AdDismissed)) {
+        assertTrue("Unexpected transition, observed " + observed, result == null || confirmed);
+        instrumentation.runOnMainSync(screen::finish);
+        expect(AdDismissed.class, 30);
       }
-      scenario.onActivity(activity -> interstitial.get().destroy());
+      scenario.onActivity(activity -> fullscreen.destroy());
+      instrumentation.waitForIdleSync();
+      long rewards = observed.stream().filter(RewardEarned.class::isInstance).count();
+      assertEquals("Observed " + observed, confirmed ? 1 : 0, rewards);
+      assertTrue("Unexpected trailing events, observed " + observed, transitions.isEmpty());
     } finally {
-      subscriptions.dispose();
+      instrumentation.removeMonitor(monitor);
     }
   }
 }
