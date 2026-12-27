@@ -72,6 +72,10 @@ public final class AdsPluginTest {
   }
 
   private static void race(Runnable callback) throws Exception {
+    race(callback, callback);
+  }
+
+  private static void race(Runnable callback, Runnable other) throws Exception {
     CyclicBarrier start = new CyclicBarrier(2);
     FutureTask<Void> worker =
         new FutureTask<>(
@@ -82,7 +86,7 @@ public final class AdsPluginTest {
             });
     new Thread(worker).start();
     start.await(5, TimeUnit.SECONDS);
-    callback.run();
+    other.run();
     worker.get(5, TimeUnit.SECONDS);
   }
 
@@ -763,6 +767,58 @@ public final class AdsPluginTest {
           .assertValueAt(
               1, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdLoaded"))
           .assertValueAt(2, AdLoaded.class::isInstance);
+    }
+
+    @Test
+    public void duplicateSuccessAndFailureKeepTheLoadedAdReady() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      var original = new RecordingSdk.RecordingAd();
+      callback.loaded(original);
+      callback.loaded(new RecordingSdk.RecordingAd());
+      callback.failed(AdError.create(7, "offline", Optional.empty()));
+      var history =
+          handle
+              .events()
+              .test()
+              .assertValueCount(3)
+              .assertValueAt(0, AdLoaded.class::isInstance)
+              .values();
+      var second = (UnexpectedSdkCallback) history.get(1);
+      var third = (UnexpectedSdkCallback) history.get(2);
+      assertEquals("onAdLoaded", second.callbackName());
+      assertEquals("onAdFailedToLoad", third.callbackName());
+      assertEquals(second.operationId().get(), third.operationId().get());
+      assertNotEquals(second.eventId(), third.eventId());
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+      handle.destroy();
+      assertEquals(1, original.releases);
+    }
+
+    @Test
+    public void racingLoadCallbacksPublishTheWinnerBeforeTheDiagnostic() throws Exception {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createRewarded();
+      handle.load(request);
+      var callback = sdk.rewardedLoads.get(0);
+      var error = AdError.create(7, "offline", Optional.empty());
+      var events = handle.events().test();
+      race(() -> callback.loaded(new RecordingSdk.RecordingAd()), () -> callback.failed(error));
+      var history = events.assertValueCount(2).assertNoErrors().assertNotComplete().values();
+      var diagnostic = (UnexpectedSdkCallback) history.get(1);
+      if (history.get(0) instanceof AdLoaded) {
+        assertEquals("onAdFailedToLoad", diagnostic.callbackName());
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+      } else {
+        assertEquals(error, ((AdLoadFailed) history.get(0)).error());
+        assertEquals("onAdLoaded", diagnostic.callbackName());
+        handle.load(request);
+        assertEquals(2, sdk.rewardedLoads.size());
+      }
     }
 
     @Test
