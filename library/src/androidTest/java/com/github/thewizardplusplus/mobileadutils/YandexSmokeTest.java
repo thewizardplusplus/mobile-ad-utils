@@ -18,6 +18,7 @@ import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.BannerCreated;
+import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import java.util.List;
@@ -30,7 +31,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-/** Verifies the asynchronous SDK callback on an Android emulator. */
+/** Exercises all three ad formats with Yandex demo units on an Android emulator. */
 @RunWith(AndroidJUnit4.class)
 public final class YandexSmokeTest {
   private final CompositeDisposable subscriptions = new CompositeDisposable();
