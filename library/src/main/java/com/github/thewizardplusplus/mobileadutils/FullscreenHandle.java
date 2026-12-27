@@ -64,46 +64,46 @@ public final class FullscreenHandle {
       throw new IllegalStateException("Cannot load in state " + state);
     }
     state = State.LOADING;
-    sdk.load(
-        request,
-        new SdkAdapter.LoadCallback() {
-          private final UUID operationId = UUID.randomUUID();
-          private boolean completed;
+    sdk.load(request, new LoadEvents());
+  }
 
-          private boolean firstCallback(@NonNull String name) {
-            Objects.requireNonNull(name, "name");
-            if (state == State.DESTROYED) {
-              return false;
-            }
-            if (completed) {
-              handleEvents.publish(
-                  UnexpectedSdkCallback.create(
-                      name, Optional.of(handleEvents.id()), Optional.of(operationId)));
-              return false;
-            }
-            completed = true;
-            return true;
-          }
+  private final class LoadEvents implements SdkAdapter.LoadCallback {
+    private final UUID operationId = UUID.randomUUID();
+    private boolean completed;
 
-          @Override
-          public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
-            Objects.requireNonNull(loaded, "loaded");
-            if (firstCallback("onAdLoaded")) {
-              ad = Optional.of(loaded);
-              state = State.READY;
-              handleEvents.publish(AdLoaded.create(handleEvents.id()));
-            }
-          }
+    private boolean firstCallback(@NonNull String name) {
+      Objects.requireNonNull(name, "name");
+      if (state == State.DESTROYED) {
+        return false;
+      }
+      if (completed) {
+        handleEvents.publish(
+            UnexpectedSdkCallback.create(
+                name, Optional.of(handleEvents.id()), Optional.of(operationId)));
+        return false;
+      }
+      completed = true;
+      return true;
+    }
 
-          @Override
-          public void failed(@NonNull AdError error) {
-            Objects.requireNonNull(error, "error");
-            if (firstCallback("onAdFailedToLoad")) {
-              state = State.IDLE;
-              handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
-            }
-          }
-        });
+    @Override
+    public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
+      Objects.requireNonNull(loaded, "loaded");
+      if (firstCallback("onAdLoaded")) {
+        ad = Optional.of(loaded);
+        state = State.READY;
+        handleEvents.publish(AdLoaded.create(handleEvents.id()));
+      }
+    }
+
+    @Override
+    public void failed(@NonNull AdError error) {
+      Objects.requireNonNull(error, "error");
+      if (firstCallback("onAdFailedToLoad")) {
+        state = State.IDLE;
+        handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
+      }
+    }
   }
 
   /** Consumes the loaded ad and attempts to display it in the current resumed activity. */
