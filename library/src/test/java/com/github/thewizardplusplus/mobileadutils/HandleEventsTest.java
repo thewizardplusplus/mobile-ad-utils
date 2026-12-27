@@ -18,7 +18,7 @@ public final class HandleEventsTest {
     TestScheduler explicit = new TestScheduler();
     AdEvent first = AdLoaded.create(handle.id());
     handle.publish(first);
-    TestSubscriber<AdEvent> defaults = handle.events().test();
+    final TestSubscriber<AdEvent> defaults = handle.events().test();
     TestSubscriber<AdEvent> custom = handle.events(explicit).test();
     AdEvent second = AdLoaded.create(handle.id());
     handle.publish(second);
@@ -34,17 +34,17 @@ public final class HandleEventsTest {
   @Test
   public void liveAndLateSubscribersSeeOnlyTheirHandleInPublicationOrder() {
     HandleEvents other = new HandleEvents(source, scheduler);
-    TestSubscriber<AdEvent> live = handle.events().test();
+    final TestSubscriber<AdEvent> live = handle.events().test();
     AdEvent initialized = SdkInitialized.create();
     AdEvent first = AdLoaded.create(handle.id());
     AdEvent unrelated = AdLoaded.create(other.id());
-    AdEvent second = AdLoaded.create(handle.id());
+    final AdEvent second = AdLoaded.create(handle.id());
     source.onNext(initialized);
     handle.publish(first);
     other.publish(unrelated);
     handle.publish(second);
 
-    TestSubscriber<AdEvent> late = handle.events().test();
+    final TestSubscriber<AdEvent> late = handle.events().test();
     scheduler.triggerActions();
     source.test().assertValues(initialized, first, unrelated, second);
     live.assertValues(first, second);
