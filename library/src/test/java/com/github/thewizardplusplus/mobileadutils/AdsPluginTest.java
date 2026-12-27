@@ -1196,6 +1196,28 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void unconfiguredHandlesReplayOnTheMainLooper() {
+      AdsPlugin defaults = new AdsPlugin(options().build(), sdk, new ResumedActivities());
+      defaults.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle fullscreen = defaults.createInterstitial();
+      fullscreen.load(AdRequest.builder().setAdUnitId("test").build());
+      sdk.loads.get(0).loaded(new RecordingSdk.RecordingAd());
+      BannerHandle banner =
+          defaults.createBanner(
+              BannerOptions.builder()
+                  .setWidth(BannerWidth.available())
+                  .setPlacement(BannerPlacement.BOTTOM_RIGHT)
+                  .build());
+      shadowOf(Looper.getMainLooper()).idle();
+      var fullscreenReplay = fullscreen.events().test().assertEmpty();
+      var bannerReplay = banner.events().test().assertEmpty();
+      shadowOf(Looper.getMainLooper()).idle();
+      fullscreenReplay.assertValue(AdLoaded.class::isInstance);
+      bannerReplay.assertValue(BannerCreationFailed.class::isInstance);
+    }
+
+    @Test
     public void bothHandleTypesDeliverOnlyOnTheSelectedScheduler() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
@@ -1209,10 +1231,10 @@ public final class AdsPluginTest {
       assertThrows(NullPointerException.class, () -> fullscreen.events(null));
       assertThrows(NullPointerException.class, () -> banner.events(null));
       TestScheduler explicit = new TestScheduler();
-      var defaultFullscreen = fullscreen.events().test();
-      var defaultBanner = banner.events().test();
-      var explicitFullscreen = fullscreen.events(explicit).test();
-      var explicitBanner = banner.events(explicit).test();
+      final var defaultFullscreen = fullscreen.events().test();
+      final var defaultBanner = banner.events().test();
+      final var explicitFullscreen = fullscreen.events(explicit).test();
+      final var explicitBanner = banner.events(explicit).test();
       fullscreen.load(AdRequest.builder().setAdUnitId("test").build());
       sdk.rewardedLoads.get(0).loaded(new RecordingSdk.RecordingAd());
       // No resumed activity, so creation publishes a failure on the banner handle.
