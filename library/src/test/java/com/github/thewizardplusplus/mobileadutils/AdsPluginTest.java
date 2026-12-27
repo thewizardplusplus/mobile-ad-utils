@@ -1214,6 +1214,41 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void rejectedFullscreenCommandsLeaveBothFormatsUnchanged() throws Exception {
+      RecordingSdk sdk = new RecordingSdk();
+      AdsPlugin plugin =
+          new AdsPlugin(
+              options().setEventScheduler(Schedulers.trampoline()).build(),
+              sdk,
+              new ResumedActivities());
+      plugin.initialize(DENIED);
+      sdk.completeInitialization();
+      AdRequest request = AdRequest.builder().setAdUnitId("test").build();
+      AdRequest targeted =
+          AdRequest.builder()
+              .setAdUnitId("test")
+              .setTargeting(AdTargeting.builder().setLocation(new Location("gps")).build())
+              .build();
+      for (FullscreenHandle handle :
+          List.of(plugin.createInterstitial(), plugin.createRewarded())) {
+        assertThrows(NullPointerException.class, () -> handle.load(null));
+        assertThrows(IllegalArgumentException.class, () -> handle.load(targeted));
+        runOnWorker(
+            () -> {
+              assertThrows(IllegalStateException.class, () -> handle.load(request));
+              assertEquals(
+                  "FullscreenHandle.show() must be called on the Android main thread",
+                  assertThrows(IllegalStateException.class, handle::show).getMessage());
+              assertThrows(IllegalStateException.class, handle::destroy);
+            });
+        handle.events().test().assertEmpty();
+      }
+      assertEquals(0, sdk.loads.size());
+      assertEquals(0, sdk.rewardedLoads.size());
+      plugin.events().test().assertValue(SdkInitialized.class::isInstance);
+    }
+
+    @Test
     public void constructorRejectsNullOptions() {
       assertThrows(NullPointerException.class, () -> new AdsPlugin(null));
     }
