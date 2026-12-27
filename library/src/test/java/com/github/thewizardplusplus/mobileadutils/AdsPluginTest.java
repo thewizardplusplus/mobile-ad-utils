@@ -237,6 +237,21 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void manualLoadWhilePendingForwardsBothRequestsInOrder() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        AdRequest next = AdRequest.builder().setAdUnitId("second").build();
+        handle.load(request);
+        handle.load(next);
+        assertEquals(List.of(request, next), sdk.bannerRequests);
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
+        sdk.bannerCallbacks.get(1).loaded();
+        handle.events().test().assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
     public void loadFailureKeepsBannerVisibleAndAllowsRetry() {
       try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
         Activity host = controller.get();
