@@ -17,11 +17,8 @@ import java.util.UUID;
 
 /** Provides access to one sticky banner's events. */
 public final class BannerHandle {
-  private final UUID id = UUID.randomUUID();
-  private final Flowable<AdEvent> events;
-  private final Scheduler scheduler;
+  private final HandleEvents handleEvents;
   private final boolean locationTracking;
-  private final FlowableProcessor<AdEvent> source;
   private Optional<BannerLayout> layout = Optional.empty();
   private volatile boolean destroyed;
 
@@ -30,15 +27,12 @@ public final class BannerHandle {
       @NonNull Scheduler scheduler,
       boolean locationTracking) {
     this.locationTracking = locationTracking;
-    this.source = source;
-    Optional<UUID> origin = Optional.of(id);
-    events = source.filter(event -> origin.equals(event.adInstanceId()));
-    this.scheduler = scheduler;
+    handleEvents = new HandleEvents(source, scheduler);
   }
 
   @NonNull
   UUID id() {
-    return id;
+    return handleEvents.id();
   }
 
   void create(
@@ -49,12 +43,13 @@ public final class BannerHandle {
       return;
     }
     AdEvent result =
-        BannerLayout.create(id, options, activity, sdk, attached -> layout = Optional.of(attached));
+        BannerLayout.create(
+            handleEvents.id(), options, activity, sdk, attached -> layout = Optional.of(attached));
     if (destroyed) {
       releaseLayout();
       return;
     }
-    source.onNext(result);
+    handleEvents.publish(result);
   }
 
   @NonNull
@@ -74,27 +69,27 @@ public final class BannerHandle {
   private final class BannerEvents implements SdkAdapter.BannerCallback {
     @Override
     public void loaded() {
-      publish(AdLoaded.create(id));
+      publish(AdLoaded.create(handleEvents.id()));
     }
 
     @Override
     public void failed(@NonNull AdError error) {
-      publish(AdLoadFailed.create(id, error));
+      publish(AdLoadFailed.create(handleEvents.id(), error));
     }
 
     @Override
     public void clicked() {
-      publish(AdClicked.create(id));
+      publish(AdClicked.create(handleEvents.id()));
     }
 
     @Override
     public void impression(@NonNull Optional<AdImpression.ImpressionData> data) {
-      publish(AdImpression.create(id, data));
+      publish(AdImpression.create(handleEvents.id(), data));
     }
 
     private void publish(@NonNull AdEvent event) {
       if (!destroyed) {
-        source.onNext(event);
+        handleEvents.publish(event);
       }
     }
   }
@@ -123,12 +118,12 @@ public final class BannerHandle {
   /** Returns this banner's events on the plugin scheduler. */
   @NonNull
   public Flowable<AdEvent> events() {
-    return events(scheduler);
+    return handleEvents.events();
   }
 
   /** Returns this banner's events on the supplied scheduler. */
   @NonNull
   public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
-    return events.observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
+    return handleEvents.events(deliveryScheduler);
   }
 }

@@ -25,9 +25,7 @@ import java.util.function.Supplier;
 
 /** Owns one fullscreen ad and filters its events from the shared replay history. */
 public final class FullscreenHandle {
-  private final UUID id = UUID.randomUUID();
-  private final FlowableProcessor<AdEvent> source;
-  private final Scheduler scheduler;
+  private final HandleEvents handleEvents;
   private final SdkAdapter.FullscreenLoader sdk;
   private final boolean locationTracking;
   private final Supplier<Optional<Activity>> currentActivity;
@@ -50,8 +48,7 @@ public final class FullscreenHandle {
       @NonNull SdkAdapter.FullscreenLoader sdk,
       @NonNull Supplier<Optional<Activity>> currentActivity,
       boolean locationTracking) {
-    this.source = Objects.requireNonNull(source, "source");
-    this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+    handleEvents = new HandleEvents(source, scheduler);
     this.sdk = Objects.requireNonNull(sdk, "sdk");
     this.currentActivity = Objects.requireNonNull(currentActivity, "currentActivity");
     this.locationTracking = locationTracking;
@@ -79,8 +76,9 @@ public final class FullscreenHandle {
               return false;
             }
             if (completed) {
-              source.onNext(
-                  UnexpectedSdkCallback.create(name, Optional.of(id), Optional.of(operationId)));
+              handleEvents.publish(
+                  UnexpectedSdkCallback.create(
+                      name, Optional.of(handleEvents.id()), Optional.of(operationId)));
               return false;
             }
             completed = true;
@@ -93,7 +91,7 @@ public final class FullscreenHandle {
             if (firstCallback("onAdLoaded")) {
               ad = Optional.of(loaded);
               state = State.READY;
-              source.onNext(AdLoaded.create(id));
+              handleEvents.publish(AdLoaded.create(handleEvents.id()));
             }
           }
 
@@ -102,7 +100,7 @@ public final class FullscreenHandle {
             Objects.requireNonNull(error, "error");
             if (firstCallback("onAdFailedToLoad")) {
               state = State.IDLE;
-              source.onNext(AdLoadFailed.create(id, error));
+              handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
             }
           }
         });
@@ -118,7 +116,7 @@ public final class FullscreenHandle {
     Optional<Activity> activity = currentActivity.get();
     if (!activity.isPresent()) {
       finish();
-      source.onNext(AdShowFailed.create(id, AdError.noResumedActivity()));
+      handleEvents.publish(AdShowFailed.create(handleEvents.id(), AdError.noResumedActivity()));
       return;
     }
     state = State.SHOWING;
@@ -133,9 +131,9 @@ public final class FullscreenHandle {
               private void unexpected(@NonNull String name) {
                 Objects.requireNonNull(name, "name");
                 if (state != State.DESTROYED) {
-                  source.onNext(
+                  handleEvents.publish(
                       UnexpectedSdkCallback.create(
-                          name, Optional.of(id), Optional.of(operationId)));
+                          name, Optional.of(handleEvents.id()), Optional.of(operationId)));
                 }
               }
 
@@ -146,7 +144,7 @@ public final class FullscreenHandle {
                   return;
                 }
                 state = State.SHOWN;
-                source.onNext(AdShown.create(id));
+                handleEvents.publish(AdShown.create(handleEvents.id()));
               }
 
               @Override
@@ -155,7 +153,7 @@ public final class FullscreenHandle {
                   unexpected("onAdClicked");
                   return;
                 }
-                source.onNext(AdClicked.create(id));
+                handleEvents.publish(AdClicked.create(handleEvents.id()));
               }
 
               @Override
@@ -165,7 +163,7 @@ public final class FullscreenHandle {
                   unexpected("onAdImpression");
                   return;
                 }
-                source.onNext(AdImpression.create(id, data));
+                handleEvents.publish(AdImpression.create(handleEvents.id(), data));
               }
 
               @Override
@@ -176,7 +174,7 @@ public final class FullscreenHandle {
                   return;
                 }
                 earned = true;
-                source.onNext(RewardEarned.create(id, reward));
+                handleEvents.publish(RewardEarned.create(handleEvents.id(), reward));
               }
 
               @Override
@@ -186,7 +184,7 @@ public final class FullscreenHandle {
                   return;
                 }
                 finish();
-                source.onNext(AdDismissed.create(id));
+                handleEvents.publish(AdDismissed.create(handleEvents.id()));
               }
 
               @Override
@@ -197,7 +195,7 @@ public final class FullscreenHandle {
                   return;
                 }
                 finish();
-                source.onNext(AdShowFailed.create(id, error));
+                handleEvents.publish(AdShowFailed.create(handleEvents.id(), error));
               }
             });
   }
@@ -226,14 +224,12 @@ public final class FullscreenHandle {
   /** Returns this handle's events on the configured scheduler. */
   @NonNull
   public Flowable<AdEvent> events() {
-    return events(scheduler);
+    return handleEvents.events();
   }
 
   /** Returns this handle's events on the supplied scheduler. */
   @NonNull
   public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
-    return source
-        .filter(event -> event.adInstanceId().filter(id::equals).isPresent())
-        .observeOn(Objects.requireNonNull(deliveryScheduler, "deliveryScheduler"));
+    return handleEvents.events(deliveryScheduler);
   }
 }
