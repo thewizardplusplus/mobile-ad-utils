@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.location.Location;
+import android.view.View;
+import android.widget.FrameLayout;
 import com.yandex.mobile.ads.banner.BannerAdView;
 import java.util.List;
 import org.junit.Test;
@@ -23,11 +25,29 @@ public final class YandexSdkAdapterTest {
     try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
       Activity host = controller.get();
       SdkAdapter.Banner banner = new YandexSdkAdapter().createBanner(host, 320);
-      BannerAdView view = (BannerAdView) banner.view();
+      FrameLayout container = (FrameLayout) banner.view();
+      BannerAdView view = (BannerAdView) container.getChildAt(0);
       assertEquals(320, banner.size().widthDp());
       assertTrue(banner.size().heightDp() > 0);
       assertEquals(view.getAdSize().getWidthInPixels(host), banner.size().widthPx());
       assertEquals(view.getAdSize().getHeightInPixels(host), banner.size().heightPx());
+      banner.release().run();
+    }
+  }
+
+  @Test
+  public void sdkMakingItsViewVisibleDoesNotRevealHiddenBanner() {
+    try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+      Activity host = controller.get();
+      SdkAdapter.Banner banner = new YandexSdkAdapter().createBanner(host, 320);
+      FrameLayout container = (FrameLayout) banner.view();
+      host.setContentView(container);
+      container.setVisibility(View.GONE);
+      View creative = container.getChildAt(0);
+      creative.setVisibility(View.VISIBLE);
+      assertEquals(View.GONE, container.getVisibility());
+      container.setVisibility(View.VISIBLE);
+      assertTrue(creative.isShown());
       banner.release().run();
     }
   }
