@@ -13,17 +13,40 @@ import com.github.thewizardplusplus.mobileadutils.events.BannerCreated;
 import com.github.thewizardplusplus.mobileadutils.events.BannerCreationFailed;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Resolves the current window and attaches an unloaded banner on the main thread. */
 final class BannerLayout {
-  private BannerLayout() {}
+  final SdkAdapter.Banner banner;
+  private final View root;
+
+  private BannerLayout(@NonNull SdkAdapter.Banner banner, @NonNull View root) {
+    this.banner = banner;
+    this.root = root;
+  }
+
+  void setVisible(boolean visible) {
+    int visibility = visible ? View.VISIBLE : View.GONE;
+    banner.view().setVisibility(visibility);
+    if (root != banner.view()) {
+      root.setVisibility(visibility);
+    }
+  }
+
+  void destroy() {
+    if (root.getParent() instanceof ViewGroup parent) {
+      parent.removeView(root);
+    }
+    banner.release().run();
+  }
 
   @NonNull
   static AdEvent create(
       @NonNull UUID id,
       @NonNull BannerOptions options,
       @NonNull Optional<Activity> activity,
-      @NonNull SdkAdapter sdk) {
+      @NonNull SdkAdapter sdk,
+      @NonNull Consumer<BannerLayout> onAttached) {
     if (!activity.isPresent()) {
       return BannerCreationFailed.create(id, BannerCreationError.NO_RESUMED_ACTIVITY);
     }
@@ -51,14 +74,22 @@ final class BannerLayout {
     }
     try {
       SdkAdapter.Banner banner = sdk.createBanner(host, width);
-      attach(container, banner, options.placement(), margins);
+      BannerLayout layout = prepare(container, banner, options.placement(), margins);
+      try {
+        container.addView(layout.root);
+      } catch (RuntimeException failure) {
+        layout.destroy();
+        throw failure;
+      }
+      onAttached.accept(layout);
       return BannerCreated.create(id, banner.size());
     } catch (RuntimeException failure) {
       return BannerCreationFailed.create(id, BannerCreationError.BANNER_CREATION_FAILED);
     }
   }
 
-  private static void attach(
+  @NonNull
+  private static BannerLayout prepare(
       @NonNull ViewGroup container,
       @NonNull SdkAdapter.Banner banner,
       @NonNull BannerPlacement placement,
@@ -76,14 +107,17 @@ final class BannerLayout {
     // https://android.googlesource.com/platform/frameworks/base/+/android-16.0.0_r1/core/java/android/widget/FrameLayout.java#303
     if (container instanceof FrameLayout && (!centered || margins.left == margins.right)) {
       params.setMargins(margins.left, margins.top, margins.right, margins.bottom);
-      container.addView(view, params);
+      view.setLayoutParams(params);
+      return new BannerLayout(banner, view);
     } else {
       FrameLayout frame = new FrameLayout(container.getContext());
       frame.setPadding(margins.left, margins.top, margins.right, margins.bottom);
       frame.addView(view, params);
       frame.setVisibility(View.GONE);
-      container.addView(
-          frame, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+      frame.setLayoutParams(
+          new ViewGroup.LayoutParams(
+              ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+      return new BannerLayout(banner, frame);
     }
   }
 

@@ -62,9 +62,7 @@ public final class FullscreenHandle {
   public void load(@NonNull AdRequest request) {
     ThreadUtils.requireMainThread("FullscreenHandle.load()");
     Objects.requireNonNull(request, "request");
-    if (!locationTracking && request.targeting().flatMap(AdTargeting::location).isPresent()) {
-      throw new IllegalArgumentException("Location tracking is disabled");
-    }
+    request.validateLocation(locationTracking);
     if (state != State.IDLE) {
       throw new IllegalStateException("Cannot load in state " + state);
     }

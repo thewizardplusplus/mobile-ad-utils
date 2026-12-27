@@ -62,6 +62,8 @@ Implement `createBanner()`, resolve the container, and create the initially hidd
 
 ## 8. Load, show, and remove a sticky banner
 
+**Status:** Complete. Robolectric tests with a fake SDK verified loading after `BannerCreated`, delivery of `AdLoaded`, visibility changes, and removal of direct and wrapped banners without removing the host's original children. They also covered SDK refreshes, retries after failure, and suppression of callbacks after destruction.
+
 Implement banner loading, visibility changes, and cleanup through `destroy()`.
 
 **Verify:** After `BannerCreated`, call `load()` with a test request and observe `AdLoaded`. Call `setVisible(true)` and verify that the banner is visible. Destroy it and verify that the container still contains its original child views and that the plugin's views have been removed.
