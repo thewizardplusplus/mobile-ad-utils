@@ -219,15 +219,17 @@ public final class AdsPluginTest {
         listener.onAdClicked();
         listener.onImpression(null);
         listener.onAdLoaded();
-        var data = AdImpression.ImpressionData.create("{}");
-        sdk.bannerCallbacks.get(0).impression(Optional.of(data));
+        String json = "{ \"revenue\": 0.0100 }";
+        StringBuilder raw = new StringBuilder(json);
+        listener.onImpression(raw::toString);
+        raw.setLength(0);
         events
             .assertValueCount(6)
             .assertValueAt(1, AdLoaded.class::isInstance)
             .assertValueAt(2, AdClicked.class::isInstance)
             .assertValueAt(3, event -> !((AdImpression) event).data().isPresent())
             .assertValueAt(4, AdLoaded.class::isInstance)
-            .assertValueAt(5, event -> ((AdImpression) event).data().equals(Optional.of(data)));
+            .assertValueAt(5, event -> ((AdImpression) event).data().get().rawData().equals(json));
         assertNotEquals(events.values().get(1).eventId(), events.values().get(4).eventId());
         handle.events().test().assertValueSequence(events.values());
         plugin.events().skip(1).test().assertValueSequence(events.values());
