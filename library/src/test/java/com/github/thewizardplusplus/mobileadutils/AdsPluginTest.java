@@ -35,6 +35,8 @@ import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import com.yandex.mobile.ads.common.AdRequestError;
+import com.yandex.mobile.ads.rewarded.RewardedAd;
+import io.reactivex.rxjava3.processors.ReplayProcessor;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
@@ -292,6 +294,31 @@ public final class AdsPluginTest {
         callback.impression(Optional.empty());
         handle.events().test().assertValue(BannerCreated.class::isInstance).assertNotComplete();
         plugin.events().test().assertValueCount(2);
+      }
+    }
+
+    @Test
+    public void missingBannerOptionsFailBeforeReportingMissingActivity() {
+      ReplayProcessor<AdEvent> source = ReplayProcessor.create();
+      BannerHandle handle = new BannerHandle(source, Schedulers.trampoline(), false);
+      assertEquals(
+          "options",
+          assertThrows(NullPointerException.class, () -> handle.create(null, Optional.empty(), sdk))
+              .getMessage());
+      source.test().assertNoValues();
+    }
+
+    @Test
+    public void bannerRejectsNullImpressionBeforePublishing() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        assertEquals(
+            "data",
+            assertThrows(NullPointerException.class, () -> callback.impression(null)).getMessage());
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
       }
     }
 
@@ -729,6 +756,22 @@ public final class AdsPluginTest {
           assertThrows(NullPointerException.class, () -> callback.loaded(null)).getMessage());
       callback.loaded(new RecordingSdk.RecordingAd());
       handle.events().test().assertValue(AdLoaded.class::isInstance);
+    }
+
+    @Test
+    public void nullRewardedAdIsRejectedBeforeCompletingLoad() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createRewarded();
+      handle.load(request);
+      var listener = new YandexSdkAdapter.LoadListener(sdk.rewardedLoads.get(0));
+      assertEquals(
+          "loaded",
+          assertThrows(NullPointerException.class, () -> listener.onAdLoaded((RewardedAd) null))
+              .getMessage());
+      handle.events().test().assertNoValues();
+      listener.onAdFailedToLoad(new AdRequestError(3, "no fill"));
+      handle.events().test().assertValue(AdLoadFailed.class::isInstance);
     }
 
     @Test

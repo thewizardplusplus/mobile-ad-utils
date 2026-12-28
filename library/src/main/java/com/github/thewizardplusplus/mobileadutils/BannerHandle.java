@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import io.reactivex.rxjava3.core.Flowable;
@@ -26,8 +27,8 @@ public final class BannerHandle {
       @NonNull FlowableProcessor<AdEvent> source,
       @NonNull Scheduler scheduler,
       boolean locationTracking) {
-    this.locationTracking = locationTracking;
     handleEvents = new HandleEvents(source, scheduler);
+    this.locationTracking = locationTracking;
   }
 
   @NonNull
@@ -39,6 +40,9 @@ public final class BannerHandle {
       @NonNull BannerOptions options,
       @NonNull Optional<Activity> activity,
       @NonNull SdkAdapter sdk) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(activity, "activity");
+    Objects.requireNonNull(sdk, "sdk");
     if (destroyed) {
       return;
     }
@@ -52,11 +56,6 @@ public final class BannerHandle {
     handleEvents.publish(result);
   }
 
-  @NonNull
-  private BannerLayout requireLayout() {
-    return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
-  }
-
   /** Starts loading a created banner. The SDK manages subsequent refreshes. */
   @MainThread
   public void load(@NonNull AdRequest request) {
@@ -64,34 +63,6 @@ public final class BannerHandle {
     Objects.requireNonNull(request, "request");
     request.validateLocation(locationTracking);
     requireLayout().banner.loader().load(request, new BannerEvents());
-  }
-
-  private final class BannerEvents implements SdkAdapter.BannerCallback {
-    @Override
-    public void loaded() {
-      publish(AdLoaded.create(handleEvents.id()));
-    }
-
-    @Override
-    public void failed(@NonNull AdError error) {
-      publish(AdLoadFailed.create(handleEvents.id(), error));
-    }
-
-    @Override
-    public void clicked() {
-      publish(AdClicked.create(handleEvents.id()));
-    }
-
-    @Override
-    public void impression(@NonNull Optional<AdImpression.ImpressionData> data) {
-      publish(AdImpression.create(handleEvents.id(), data));
-    }
-
-    private void publish(@NonNull AdEvent event) {
-      if (!destroyed) {
-        handleEvents.publish(event);
-      }
-    }
   }
 
   /** Shows or hides the entire banner after creation. */
@@ -109,12 +80,6 @@ public final class BannerHandle {
     releaseLayout();
   }
 
-  private void releaseLayout() {
-    Optional<BannerLayout> attached = layout;
-    layout = Optional.empty();
-    attached.ifPresent(BannerLayout::destroy);
-  }
-
   /** Returns this banner's events on the plugin scheduler. */
   @NonNull
   public Flowable<AdEvent> events() {
@@ -125,5 +90,47 @@ public final class BannerHandle {
   @NonNull
   public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
     return handleEvents.events(deliveryScheduler);
+  }
+
+  @NonNull
+  private BannerLayout requireLayout() {
+    return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
+  }
+
+  private void releaseLayout() {
+    Optional<BannerLayout> attached = layout;
+    layout = Optional.empty();
+    attached.ifPresent(BannerLayout::destroy);
+  }
+
+  private final class BannerEvents implements SdkAdapter.BannerCallback {
+    @Override
+    public void loaded() {
+      publish(AdLoaded.create(handleEvents.id()));
+    }
+
+    @Override
+    public void failed(@NonNull AdError error) {
+      Objects.requireNonNull(error, "error");
+      publish(AdLoadFailed.create(handleEvents.id(), error));
+    }
+
+    @Override
+    public void clicked() {
+      publish(AdClicked.create(handleEvents.id()));
+    }
+
+    @Override
+    public void impression(@NonNull Optional<ImpressionData> data) {
+      Objects.requireNonNull(data, "data");
+      publish(AdImpression.create(handleEvents.id(), data));
+    }
+
+    private void publish(@NonNull AdEvent event) {
+      Objects.requireNonNull(event, "event");
+      if (!destroyed) {
+        handleEvents.publish(event);
+      }
+    }
   }
 }

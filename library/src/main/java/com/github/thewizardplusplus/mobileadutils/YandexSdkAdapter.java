@@ -26,6 +26,18 @@ import java.util.Optional;
 /** Applies the host's privacy choices before starting Yandex Mobile Ads. */
 final class YandexSdkAdapter implements SdkAdapter {
   @Override
+  public void initialize(
+      @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized) {
+    Objects.requireNonNull(context, "context");
+    Objects.requireNonNull(privacy, "privacy");
+    Objects.requireNonNull(onInitialized, "onInitialized");
+    YandexAds.setUserConsent(privacy.userConsent() == ConsentStatus.GRANTED);
+    YandexAds.setAgeRestricted(privacy.ageRestricted());
+    YandexAds.setLocationTracking(privacy.locationTracking());
+    YandexAds.initialize(context, onInitialized::run);
+  }
+
+  @Override
   @NonNull
   public Banner createBanner(@NonNull Activity host, int widthDp) {
     Objects.requireNonNull(host, "host");
@@ -43,8 +55,9 @@ final class YandexSdkAdapter implements SdkAdapter {
             size.getWidthInPixels(host),
             size.getHeightInPixels(host)),
         (request, callback) -> {
+          var sdkRequest = toSdkRequest(request);
           view.setBannerAdEventListener(new BannerListener(callback));
-          view.loadAd(toSdkRequest(request));
+          view.loadAd(sdkRequest);
         },
         () -> {
           view.setBannerAdEventListener(null);
@@ -56,16 +69,22 @@ final class YandexSdkAdapter implements SdkAdapter {
   @NonNull
   public FullscreenLoader createInterstitial(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return (request, callback) ->
-        new InterstitialAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
+    return (request, callback) -> {
+      var sdkRequest = toSdkRequest(request);
+      var listener = new LoadListener(callback);
+      new InterstitialAdLoader(context).loadAd(sdkRequest, listener);
+    };
   }
 
   @Override
   @NonNull
   public FullscreenLoader createRewarded(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return (request, callback) ->
-        new RewardedAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
+    return (request, callback) -> {
+      var sdkRequest = toSdkRequest(request);
+      var listener = new LoadListener(callback);
+      new RewardedAdLoader(context).loadAd(sdkRequest, listener);
+    };
   }
 
   @NonNull
@@ -148,6 +167,7 @@ final class YandexSdkAdapter implements SdkAdapter {
 
     @Override
     public void onAdLoaded(@NonNull RewardedAd loaded) {
+      Objects.requireNonNull(loaded, "loaded");
       callback.loaded(new YandexRewarded(loaded));
     }
 
@@ -235,17 +255,5 @@ final class YandexSdkAdapter implements SdkAdapter {
     public void release() {
       ad.setAdEventListener(null);
     }
-  }
-
-  @Override
-  public void initialize(
-      @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized) {
-    Objects.requireNonNull(context, "context");
-    Objects.requireNonNull(privacy, "privacy");
-    Objects.requireNonNull(onInitialized, "onInitialized");
-    YandexAds.setUserConsent(privacy.userConsent() == ConsentStatus.GRANTED);
-    YandexAds.setAgeRestricted(privacy.ageRestricted());
-    YandexAds.setLocationTracking(privacy.locationTracking());
-    YandexAds.initialize(context, onInitialized::run);
   }
 }
