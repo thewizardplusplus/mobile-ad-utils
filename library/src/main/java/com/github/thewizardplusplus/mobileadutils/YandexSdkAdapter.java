@@ -43,8 +43,9 @@ final class YandexSdkAdapter implements SdkAdapter {
             size.getWidthInPixels(host),
             size.getHeightInPixels(host)),
         (request, callback) -> {
+          var sdkRequest = toSdkRequest(request);
           view.setBannerAdEventListener(new BannerListener(callback));
-          view.loadAd(toSdkRequest(request));
+          view.loadAd(sdkRequest);
         },
         () -> {
           view.setBannerAdEventListener(null);
@@ -56,16 +57,22 @@ final class YandexSdkAdapter implements SdkAdapter {
   @NonNull
   public FullscreenLoader createInterstitial(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return (request, callback) ->
-        new InterstitialAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
+    return (request, callback) -> {
+      var sdkRequest = toSdkRequest(request);
+      var listener = new LoadListener(callback);
+      new InterstitialAdLoader(context).loadAd(sdkRequest, listener);
+    };
   }
 
   @Override
   @NonNull
   public FullscreenLoader createRewarded(@NonNull Context context) {
     Objects.requireNonNull(context, "context");
-    return (request, callback) ->
-        new RewardedAdLoader(context).loadAd(toSdkRequest(request), new LoadListener(callback));
+    return (request, callback) -> {
+      var sdkRequest = toSdkRequest(request);
+      var listener = new LoadListener(callback);
+      new RewardedAdLoader(context).loadAd(sdkRequest, listener);
+    };
   }
 
   @NonNull
@@ -148,6 +155,7 @@ final class YandexSdkAdapter implements SdkAdapter {
 
     @Override
     public void onAdLoaded(@NonNull RewardedAd loaded) {
+      Objects.requireNonNull(loaded, "loaded");
       callback.loaded(new YandexRewarded(loaded));
     }
 
