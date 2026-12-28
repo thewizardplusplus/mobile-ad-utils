@@ -67,6 +67,56 @@ public final class FullscreenHandle {
     sdk.load(request, new LoadEvents());
   }
 
+  /** Consumes the loaded ad and attempts to display it in the current resumed activity. */
+  @MainThread
+  public void show() {
+    ThreadUtils.requireMainThread("FullscreenHandle.show()");
+    if (state != State.READY) {
+      throw new IllegalStateException("Cannot show in state " + state);
+    }
+    Optional<Activity> activity = currentActivity.get();
+    if (!activity.isPresent()) {
+      finish();
+      handleEvents.publish(AdShowFailed.create(handleEvents.id(), AdError.noResumedActivity()));
+      return;
+    }
+    state = State.SHOWING;
+    ad.get().show(activity.get(), new ShowEvents());
+  }
+
+  /** Invalidates the handle and releases its ad once no show attempt is active. */
+  @MainThread
+  public void destroy() {
+    ThreadUtils.requireMainThread("FullscreenHandle.destroy()");
+    if (state == State.SHOWING || state == State.SHOWN) {
+      throw new IllegalStateException("A show attempt is active");
+    }
+    state = State.DESTROYED;
+    releaseAd();
+  }
+
+  /** Returns this handle's events on the configured scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events() {
+    return handleEvents.events();
+  }
+
+  /** Returns this handle's events on the supplied scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
+    return handleEvents.events(deliveryScheduler);
+  }
+
+  private void finish() {
+    state = State.FINISHED;
+    releaseAd();
+  }
+
+  private void releaseAd() {
+    ad.ifPresent(SdkAdapter.LoadedAd::release);
+    ad = Optional.empty();
+  }
+
   private final class LoadEvents implements SdkAdapter.LoadCallback {
     private final UUID operationId = UUID.randomUUID();
     private boolean completed;
@@ -106,26 +156,8 @@ public final class FullscreenHandle {
     }
   }
 
-  /** Consumes the loaded ad and attempts to display it in the current resumed activity. */
-  @MainThread
-  public void show() {
-    ThreadUtils.requireMainThread("FullscreenHandle.show()");
-    if (state != State.READY) {
-      throw new IllegalStateException("Cannot show in state " + state);
-    }
-    Optional<Activity> activity = currentActivity.get();
-    if (!activity.isPresent()) {
-      finish();
-      handleEvents.publish(AdShowFailed.create(handleEvents.id(), AdError.noResumedActivity()));
-      return;
-    }
-    state = State.SHOWING;
-    ad.get().show(activity.get(), new ShowEvents());
-  }
-
   private final class ShowEvents implements SdkAdapter.ShowCallback {
     private final UUID operationId = UUID.randomUUID();
-
     private boolean earned;
 
     private void unexpected(@NonNull String name) {
@@ -197,38 +229,5 @@ public final class FullscreenHandle {
       finish();
       handleEvents.publish(AdShowFailed.create(handleEvents.id(), error));
     }
-  }
-
-  private void finish() {
-    state = State.FINISHED;
-    releaseAd();
-  }
-
-  private void releaseAd() {
-    ad.ifPresent(SdkAdapter.LoadedAd::release);
-    ad = Optional.empty();
-  }
-
-  /** Invalidates the handle and releases its ad once no show attempt is active. */
-  @MainThread
-  public void destroy() {
-    ThreadUtils.requireMainThread("FullscreenHandle.destroy()");
-    if (state == State.SHOWING || state == State.SHOWN) {
-      throw new IllegalStateException("A show attempt is active");
-    }
-    state = State.DESTROYED;
-    releaseAd();
-  }
-
-  /** Returns this handle's events on the configured scheduler. */
-  @NonNull
-  public Flowable<AdEvent> events() {
-    return handleEvents.events();
-  }
-
-  /** Returns this handle's events on the supplied scheduler. */
-  @NonNull
-  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
-    return handleEvents.events(deliveryScheduler);
   }
 }

@@ -56,11 +56,6 @@ public final class BannerHandle {
     handleEvents.publish(result);
   }
 
-  @NonNull
-  private BannerLayout requireLayout() {
-    return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
-  }
-
   /** Starts loading a created banner. The SDK manages subsequent refreshes. */
   @MainThread
   public void load(@NonNull AdRequest request) {
@@ -68,6 +63,44 @@ public final class BannerHandle {
     Objects.requireNonNull(request, "request");
     request.validateLocation(locationTracking);
     requireLayout().banner.loader().load(request, new BannerEvents());
+  }
+
+  /** Shows or hides the entire banner after creation. */
+  @MainThread
+  public void setVisible(boolean visible) {
+    ThreadUtils.requireMainThread("BannerHandle.setVisible()");
+    requireLayout().setVisible(visible);
+  }
+
+  /** Cancels pending creation or removes this banner and releases its SDK resources once. */
+  @MainThread
+  public void destroy() {
+    ThreadUtils.requireMainThread("BannerHandle.destroy()");
+    destroyed = true;
+    releaseLayout();
+  }
+
+  /** Returns this banner's events on the plugin scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events() {
+    return handleEvents.events();
+  }
+
+  /** Returns this banner's events on the supplied scheduler. */
+  @NonNull
+  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
+    return handleEvents.events(deliveryScheduler);
+  }
+
+  @NonNull
+  private BannerLayout requireLayout() {
+    return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
+  }
+
+  private void releaseLayout() {
+    Optional<BannerLayout> attached = layout;
+    layout = Optional.empty();
+    attached.ifPresent(BannerLayout::destroy);
   }
 
   private final class BannerEvents implements SdkAdapter.BannerCallback {
@@ -99,38 +132,5 @@ public final class BannerHandle {
         handleEvents.publish(event);
       }
     }
-  }
-
-  /** Shows or hides the entire banner after creation. */
-  @MainThread
-  public void setVisible(boolean visible) {
-    ThreadUtils.requireMainThread("BannerHandle.setVisible()");
-    requireLayout().setVisible(visible);
-  }
-
-  /** Cancels pending creation or removes this banner and releases its SDK resources once. */
-  @MainThread
-  public void destroy() {
-    ThreadUtils.requireMainThread("BannerHandle.destroy()");
-    destroyed = true;
-    releaseLayout();
-  }
-
-  private void releaseLayout() {
-    Optional<BannerLayout> attached = layout;
-    layout = Optional.empty();
-    attached.ifPresent(BannerLayout::destroy);
-  }
-
-  /** Returns this banner's events on the plugin scheduler. */
-  @NonNull
-  public Flowable<AdEvent> events() {
-    return handleEvents.events();
-  }
-
-  /** Returns this banner's events on the supplied scheduler. */
-  @NonNull
-  public Flowable<AdEvent> events(@NonNull Scheduler deliveryScheduler) {
-    return handleEvents.events(deliveryScheduler);
   }
 }

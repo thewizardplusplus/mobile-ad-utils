@@ -26,6 +26,18 @@ import java.util.Optional;
 /** Applies the host's privacy choices before starting Yandex Mobile Ads. */
 final class YandexSdkAdapter implements SdkAdapter {
   @Override
+  public void initialize(
+      @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized) {
+    Objects.requireNonNull(context, "context");
+    Objects.requireNonNull(privacy, "privacy");
+    Objects.requireNonNull(onInitialized, "onInitialized");
+    YandexAds.setUserConsent(privacy.userConsent() == ConsentStatus.GRANTED);
+    YandexAds.setAgeRestricted(privacy.ageRestricted());
+    YandexAds.setLocationTracking(privacy.locationTracking());
+    YandexAds.initialize(context, onInitialized::run);
+  }
+
+  @Override
   @NonNull
   public Banner createBanner(@NonNull Activity host, int widthDp) {
     Objects.requireNonNull(host, "host");
@@ -243,17 +255,5 @@ final class YandexSdkAdapter implements SdkAdapter {
     public void release() {
       ad.setAdEventListener(null);
     }
-  }
-
-  @Override
-  public void initialize(
-      @NonNull Context context, @NonNull PrivacyOptions privacy, @NonNull Runnable onInitialized) {
-    Objects.requireNonNull(context, "context");
-    Objects.requireNonNull(privacy, "privacy");
-    Objects.requireNonNull(onInitialized, "onInitialized");
-    YandexAds.setUserConsent(privacy.userConsent() == ConsentStatus.GRANTED);
-    YandexAds.setAgeRestricted(privacy.ageRestricted());
-    YandexAds.setLocationTracking(privacy.locationTracking());
-    YandexAds.initialize(context, onInitialized::run);
   }
 }

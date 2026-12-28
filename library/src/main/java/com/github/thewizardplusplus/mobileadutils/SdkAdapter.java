@@ -51,7 +51,7 @@ interface SdkAdapter {
   }
 
   interface LoadCallback {
-    void loaded(@NonNull LoadedAd ad);
+    void loaded(@NonNull LoadedAd loaded);
 
     void failed(@NonNull AdError error);
   }
