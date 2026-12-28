@@ -90,6 +90,7 @@ public final class AdsPluginTest {
     start.await(5, TimeUnit.SECONDS);
     other.run();
     worker.get(5, TimeUnit.SECONDS);
+    shadowOf(Looper.getMainLooper()).idle();
   }
 
   private static final class RecordingSdk implements SdkAdapter {
@@ -139,6 +140,7 @@ public final class AdsPluginTest {
 
       @Override
       public void release() {
+        assertSame(Looper.getMainLooper().getThread(), Thread.currentThread());
         releases++;
       }
     }
@@ -1210,6 +1212,33 @@ public final class AdsPluginTest {
       handle.destroy();
       handle.destroy();
       assertEquals(1, ad.releases);
+      assertThrows(IllegalStateException.class, handle::show);
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+    }
+
+    @Test
+    public void destroyDiscardsRacingLoadSuccessAndReleasesAdOnce() throws Exception {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      race(() -> callback.loaded(ad), handle::destroy);
+      handle.destroy();
+      assertEquals(1, ad.releases);
+      assertDestroyed(handle);
+    }
+
+    @Test
+    public void destroyDiscardsRacingLoadFailureAndPreventsRetry() throws Exception {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      var error = AdError.create(1, "offline", Optional.empty());
+      race(() -> callback.failed(error), handle::destroy);
+      assertDestroyed(handle);
+    }
+
+    private void assertDestroyed(FullscreenHandle handle) {
+      handle.events().test().assertNoValues();
       assertThrows(IllegalStateException.class, handle::show);
       assertThrows(IllegalStateException.class, () -> handle.load(request));
     }

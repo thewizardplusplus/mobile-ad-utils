@@ -113,8 +113,9 @@ public final class FullscreenHandle {
   }
 
   private void releaseAd() {
-    ad.ifPresent(SdkAdapter.LoadedAd::release);
+    Optional<SdkAdapter.LoadedAd> retained = ad;
     ad = Optional.empty();
+    retained.ifPresent(SdkAdapter.LoadedAd::release);
   }
 
   private final class LoadEvents implements SdkAdapter.LoadCallback {
@@ -137,22 +138,33 @@ public final class FullscreenHandle {
     }
 
     @Override
-    public synchronized void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
+    public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
       Objects.requireNonNull(loaded, "loaded");
-      if (firstCallback("onAdLoaded")) {
-        ad = Optional.of(loaded);
-        state = State.READY;
-        handleEvents.publish(AdLoaded.create(handleEvents.id()));
-      }
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state == State.DESTROYED && !completed) {
+              completed = true;
+              loaded.release();
+              return;
+            }
+            if (firstCallback("onAdLoaded")) {
+              ad = Optional.of(loaded);
+              state = State.READY;
+              handleEvents.publish(AdLoaded.create(handleEvents.id()));
+            }
+          });
     }
 
     @Override
-    public synchronized void failed(@NonNull AdError error) {
+    public void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
-      if (firstCallback("onAdFailedToLoad")) {
-        state = State.IDLE;
-        handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
-      }
+      SdkCallbacks.dispatch(
+          () -> {
+            if (firstCallback("onAdFailedToLoad")) {
+              state = State.IDLE;
+              handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
+            }
+          });
     }
   }
 
@@ -199,7 +211,7 @@ public final class FullscreenHandle {
     }
 
     @Override
-    public synchronized void rewarded(@NonNull Reward reward) {
+    public void rewarded(@NonNull Reward reward) {
       Objects.requireNonNull(reward, "reward");
       if (earned || (state != State.SHOWING && state != State.SHOWN)) {
         unexpected("onRewarded");
