@@ -87,7 +87,7 @@ public final class FullscreenHandle {
     }
 
     @Override
-    public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
+    public synchronized void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
       Objects.requireNonNull(loaded, "loaded");
       if (firstCallback("onAdLoaded")) {
         ad = Optional.of(loaded);
@@ -97,7 +97,7 @@ public final class FullscreenHandle {
     }
 
     @Override
-    public void failed(@NonNull AdError error) {
+    public synchronized void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
       if (firstCallback("onAdFailedToLoad")) {
         state = State.IDLE;

@@ -35,7 +35,7 @@ For event payloads and subscriptions, see [RxJava event access](rxjava_event_acc
 
 - `void load(AdRequest request)`
   - Available after `BannerCreated`.
-  - Starts asynchronous ad loading.
+  - Each valid call forwards a request to the SDK immediately, even while a previous request is pending. The plugin does not queue or merge requests. Load callbacks describe the banner and do not identify individual requests.
   - A loaded advertisement renders automatically when the banner is visible.
   - Subsequent sticky-banner refreshes are managed by the SDK.
 

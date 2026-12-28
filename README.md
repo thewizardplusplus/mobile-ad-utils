@@ -32,7 +32,7 @@ To run instrumented tests locally, start a virtual device in Android Studio's
 Device Manager and wait for it to boot. The CI emulator uses the Android 15
 (API 35) Google APIs image. Once `adb devices` lists the emulator as `device`,
 run `./gradlew :library:connectedDebugAndroidTest` from the repository root.
-The first instrumented smoke test is planned in [step 3](TODO.md#3-initialize-the-real-sdk).
+The smoke tests use Yandex demo units for sticky banners, interstitials, and rewarded ads.
 
 ## Documentation
 

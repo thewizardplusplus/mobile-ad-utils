@@ -72,6 +72,10 @@ public final class AdsPluginTest {
   }
 
   private static void race(Runnable callback) throws Exception {
+    race(callback, callback);
+  }
+
+  private static void race(Runnable callback, Runnable other) throws Exception {
     CyclicBarrier start = new CyclicBarrier(2);
     FutureTask<Void> worker =
         new FutureTask<>(
@@ -82,7 +86,7 @@ public final class AdsPluginTest {
             });
     new Thread(worker).start();
     start.await(5, TimeUnit.SECONDS);
-    callback.run();
+    other.run();
     worker.get(5, TimeUnit.SECONDS);
   }
 
@@ -219,18 +223,35 @@ public final class AdsPluginTest {
         listener.onAdClicked();
         listener.onImpression(null);
         listener.onAdLoaded();
-        var data = AdImpression.ImpressionData.create("{}");
-        sdk.bannerCallbacks.get(0).impression(Optional.of(data));
+        String json = "{ \"revenue\": 0.0100 }";
+        StringBuilder raw = new StringBuilder(json);
+        listener.onImpression(raw::toString);
+        raw.setLength(0);
         events
             .assertValueCount(6)
             .assertValueAt(1, AdLoaded.class::isInstance)
             .assertValueAt(2, AdClicked.class::isInstance)
             .assertValueAt(3, event -> !((AdImpression) event).data().isPresent())
             .assertValueAt(4, AdLoaded.class::isInstance)
-            .assertValueAt(5, event -> ((AdImpression) event).data().equals(Optional.of(data)));
+            .assertValueAt(5, event -> ((AdImpression) event).data().get().rawData().equals(json));
         assertNotEquals(events.values().get(1).eventId(), events.values().get(4).eventId());
         handle.events().test().assertValueSequence(events.values());
         plugin.events().skip(1).test().assertValueSequence(events.values());
+      }
+    }
+
+    @Test
+    public void manualLoadWhilePendingForwardsBothRequestsInOrder() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        AdRequest next = AdRequest.builder().setAdUnitId("second").build();
+        handle.load(request);
+        handle.load(next);
+        assertEquals(List.of(request, next), sdk.bannerRequests);
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
+        sdk.bannerCallbacks.get(1).loaded();
+        handle.events().test().assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
       }
     }
 
@@ -749,6 +770,58 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void duplicateSuccessAndFailureKeepTheLoadedAdReady() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createInterstitial();
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      var original = new RecordingSdk.RecordingAd();
+      callback.loaded(original);
+      callback.loaded(new RecordingSdk.RecordingAd());
+      callback.failed(AdError.create(7, "offline", Optional.empty()));
+      var history =
+          handle
+              .events()
+              .test()
+              .assertValueCount(3)
+              .assertValueAt(0, AdLoaded.class::isInstance)
+              .values();
+      var second = (UnexpectedSdkCallback) history.get(1);
+      var third = (UnexpectedSdkCallback) history.get(2);
+      assertEquals("onAdLoaded", second.callbackName());
+      assertEquals("onAdFailedToLoad", third.callbackName());
+      assertEquals(second.operationId().get(), third.operationId().get());
+      assertNotEquals(second.eventId(), third.eventId());
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+      handle.destroy();
+      assertEquals(1, original.releases);
+    }
+
+    @Test
+    public void racingLoadCallbacksPublishTheWinnerBeforeTheDiagnostic() throws Exception {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle handle = plugin.createRewarded();
+      handle.load(request);
+      var callback = sdk.rewardedLoads.get(0);
+      var error = AdError.create(7, "offline", Optional.empty());
+      var events = handle.events().test();
+      race(() -> callback.loaded(new RecordingSdk.RecordingAd()), () -> callback.failed(error));
+      var history = events.assertValueCount(2).assertNoErrors().assertNotComplete().values();
+      var diagnostic = (UnexpectedSdkCallback) history.get(1);
+      if (history.get(0) instanceof AdLoaded) {
+        assertEquals("onAdFailedToLoad", diagnostic.callbackName());
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+      } else {
+        assertEquals(error, ((AdLoadFailed) history.get(0)).error());
+        assertEquals("onAdLoaded", diagnostic.callbackName());
+        handle.load(request);
+        assertEquals(2, sdk.rewardedLoads.size());
+      }
+    }
+
+    @Test
     public void failedLoadCanBeRetriedSuccessfully() {
       plugin.initialize(GRANTED);
       sdk.completeInitialization();
@@ -1123,6 +1196,62 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void unconfiguredHandlesReplayOnTheMainLooper() {
+      AdsPlugin defaults = new AdsPlugin(options().build(), sdk, new ResumedActivities());
+      defaults.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle fullscreen = defaults.createInterstitial();
+      fullscreen.load(AdRequest.builder().setAdUnitId("test").build());
+      sdk.loads.get(0).loaded(new RecordingSdk.RecordingAd());
+      BannerHandle banner =
+          defaults.createBanner(
+              BannerOptions.builder()
+                  .setWidth(BannerWidth.available())
+                  .setPlacement(BannerPlacement.BOTTOM_RIGHT)
+                  .build());
+      shadowOf(Looper.getMainLooper()).idle();
+      var fullscreenReplay = fullscreen.events().test().assertEmpty();
+      var bannerReplay = banner.events().test().assertEmpty();
+      shadowOf(Looper.getMainLooper()).idle();
+      fullscreenReplay.assertValue(AdLoaded.class::isInstance);
+      bannerReplay.assertValue(BannerCreationFailed.class::isInstance);
+    }
+
+    @Test
+    public void bothHandleTypesDeliverOnlyOnTheSelectedScheduler() {
+      plugin.initialize(GRANTED);
+      sdk.completeInitialization();
+      FullscreenHandle fullscreen = plugin.createRewarded();
+      BannerHandle banner =
+          plugin.createBanner(
+              BannerOptions.builder()
+                  .setWidth(BannerWidth.available())
+                  .setPlacement(BannerPlacement.BOTTOM_RIGHT)
+                  .build());
+      assertThrows(NullPointerException.class, () -> fullscreen.events(null));
+      assertThrows(NullPointerException.class, () -> banner.events(null));
+      TestScheduler explicit = new TestScheduler();
+      final var defaultFullscreen = fullscreen.events().test();
+      final var defaultBanner = banner.events().test();
+      final var explicitFullscreen = fullscreen.events(explicit).test();
+      final var explicitBanner = banner.events(explicit).test();
+      fullscreen.load(AdRequest.builder().setAdUnitId("test").build());
+      sdk.rewardedLoads.get(0).loaded(new RecordingSdk.RecordingAd());
+      // No resumed activity, so creation publishes a failure on the banner handle.
+      shadowOf(Looper.getMainLooper()).idle();
+      explicitFullscreen.assertEmpty();
+      explicitBanner.assertEmpty();
+      explicit.triggerActions();
+      explicitFullscreen.assertValue(AdLoaded.class::isInstance);
+      explicitBanner.assertValue(BannerCreationFailed.class::isInstance);
+      defaultFullscreen.assertEmpty();
+      defaultBanner.assertEmpty();
+      scheduler.triggerActions();
+      defaultFullscreen.assertValueSequence(explicitFullscreen.values());
+      defaultBanner.assertValueSequence(explicitBanner.values());
+    }
+
+    @Test
     public void pendingInitializationPublishesNoEvents() {
       TestSubscriber<AdEvent> subscriber = subscribeImmediately();
       plugin.initialize(GRANTED);
@@ -1211,6 +1340,41 @@ public final class AdsPluginTest {
       FutureTask<Void> task = new FutureTask<>(action, null);
       new Thread(task).start();
       task.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void rejectedFullscreenCommandsLeaveBothFormatsUnchanged() throws Exception {
+      RecordingSdk sdk = new RecordingSdk();
+      AdsPlugin plugin =
+          new AdsPlugin(
+              options().setEventScheduler(Schedulers.trampoline()).build(),
+              sdk,
+              new ResumedActivities());
+      plugin.initialize(DENIED);
+      sdk.completeInitialization();
+      AdRequest request = AdRequest.builder().setAdUnitId("test").build();
+      AdRequest targeted =
+          AdRequest.builder()
+              .setAdUnitId("test")
+              .setTargeting(AdTargeting.builder().setLocation(new Location("gps")).build())
+              .build();
+      for (FullscreenHandle handle :
+          List.of(plugin.createInterstitial(), plugin.createRewarded())) {
+        assertThrows(NullPointerException.class, () -> handle.load(null));
+        assertThrows(IllegalArgumentException.class, () -> handle.load(targeted));
+        runOnWorker(
+            () -> {
+              assertThrows(IllegalStateException.class, () -> handle.load(request));
+              assertEquals(
+                  "FullscreenHandle.show() must be called on the Android main thread",
+                  assertThrows(IllegalStateException.class, handle::show).getMessage());
+              assertThrows(IllegalStateException.class, handle::destroy);
+            });
+        handle.events().test().assertEmpty();
+      }
+      assertEquals(0, sdk.loads.size());
+      assertEquals(0, sdk.rewardedLoads.size());
+      plugin.events().test().assertValue(SdkInitialized.class::isInstance);
     }
 
     @Test

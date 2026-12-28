@@ -2,6 +2,7 @@ package com.github.thewizardplusplus.mobileadutils;
 
 import android.app.Activity;
 import android.content.Context;
+import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
@@ -31,8 +32,11 @@ final class YandexSdkAdapter implements SdkAdapter {
     BannerAdSize size = BannerAdSize.sticky(host, widthDp);
     BannerAdView view = new BannerAdView(host);
     view.setAdSize(size);
+    // Yandex makes its view visible on load. Keep the host visibility on a separate parent.
+    FrameLayout container = new FrameLayout(host);
+    container.addView(view);
     return Banner.create(
-        view,
+        container,
         BannerSize.create(
             size.getWidth(host),
             size.getHeight(host),
