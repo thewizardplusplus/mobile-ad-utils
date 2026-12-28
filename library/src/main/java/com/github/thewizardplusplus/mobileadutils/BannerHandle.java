@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import com.github.thewizardplusplus.mobileadutils.commonutils.ThreadUtils;
 import com.github.thewizardplusplus.mobileadutils.events.AdClicked;
 import com.github.thewizardplusplus.mobileadutils.events.AdImpression;
+import com.github.thewizardplusplus.mobileadutils.events.AdImpression.ImpressionData;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoadFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdLoaded;
 import io.reactivex.rxjava3.core.Flowable;
@@ -26,8 +27,8 @@ public final class BannerHandle {
       @NonNull FlowableProcessor<AdEvent> source,
       @NonNull Scheduler scheduler,
       boolean locationTracking) {
-    this.locationTracking = locationTracking;
     handleEvents = new HandleEvents(source, scheduler);
+    this.locationTracking = locationTracking;
   }
 
   @NonNull
@@ -39,6 +40,9 @@ public final class BannerHandle {
       @NonNull BannerOptions options,
       @NonNull Optional<Activity> activity,
       @NonNull SdkAdapter sdk) {
+    Objects.requireNonNull(options, "options");
+    Objects.requireNonNull(activity, "activity");
+    Objects.requireNonNull(sdk, "sdk");
     if (destroyed) {
       return;
     }
@@ -74,6 +78,7 @@ public final class BannerHandle {
 
     @Override
     public void failed(@NonNull AdError error) {
+      Objects.requireNonNull(error, "error");
       publish(AdLoadFailed.create(handleEvents.id(), error));
     }
 
@@ -83,11 +88,13 @@ public final class BannerHandle {
     }
 
     @Override
-    public void impression(@NonNull Optional<AdImpression.ImpressionData> data) {
+    public void impression(@NonNull Optional<ImpressionData> data) {
+      Objects.requireNonNull(data, "data");
       publish(AdImpression.create(handleEvents.id(), data));
     }
 
     private void publish(@NonNull AdEvent event) {
+      Objects.requireNonNull(event, "event");
       if (!destroyed) {
         handleEvents.publish(event);
       }

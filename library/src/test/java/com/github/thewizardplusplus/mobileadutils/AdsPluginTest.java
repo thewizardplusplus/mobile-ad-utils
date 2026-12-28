@@ -35,6 +35,7 @@ import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.github.thewizardplusplus.mobileadutils.events.SdkInitialized;
 import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import com.yandex.mobile.ads.common.AdRequestError;
+import io.reactivex.rxjava3.processors.ReplayProcessor;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
 import io.reactivex.rxjava3.subscribers.TestSubscriber;
@@ -292,6 +293,31 @@ public final class AdsPluginTest {
         callback.impression(Optional.empty());
         handle.events().test().assertValue(BannerCreated.class::isInstance).assertNotComplete();
         plugin.events().test().assertValueCount(2);
+      }
+    }
+
+    @Test
+    public void missingBannerOptionsFailBeforeReportingMissingActivity() {
+      ReplayProcessor<AdEvent> source = ReplayProcessor.create();
+      BannerHandle handle = new BannerHandle(source, Schedulers.trampoline(), false);
+      assertEquals(
+          "options",
+          assertThrows(NullPointerException.class, () -> handle.create(null, Optional.empty(), sdk))
+              .getMessage());
+      source.test().assertNoValues();
+    }
+
+    @Test
+    public void bannerRejectsNullImpressionBeforePublishing() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        assertEquals(
+            "data",
+            assertThrows(NullPointerException.class, () -> callback.impression(null)).getMessage());
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
       }
     }
 
