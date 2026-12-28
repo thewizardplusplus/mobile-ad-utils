@@ -283,6 +283,44 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void destroySuppressesRacingBannerCallbacksAndPreservesLiveHistory() throws Exception {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        var container = new FrameLayout(host);
+        BannerHandle handle = createBanner(host, container);
+        var events = handle.events().test();
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        Runnable refresh =
+            () -> {
+              callback.loaded();
+              callback.clicked();
+              callback.impression(Optional.empty());
+            };
+        race(refresh);
+        events
+            .assertValueCount(7)
+            .assertValueAt(1, AdLoaded.class::isInstance)
+            .assertValueAt(2, AdClicked.class::isInstance)
+            .assertValueAt(3, AdImpression.class::isInstance)
+            .assertValueAt(4, AdLoaded.class::isInstance)
+            .assertValueAt(5, AdClicked.class::isInstance)
+            .assertValueAt(6, AdImpression.class::isInstance);
+        race(
+            () -> {
+              refresh.run();
+              callback.failed(AdError.create(7, "offline", Optional.empty()));
+            },
+            handle::destroy);
+        handle.destroy();
+        assertEquals(1, sdk.bannerReleases);
+        assertEquals(0, container.getChildCount());
+        events.assertValueCount(7).assertNotComplete().assertNoErrors();
+        handle.events().test().assertValueSequence(events.values());
+      }
+    }
+
+    @Test
     public void destroySuppressesLateSdkEvents() {
       try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
         Activity host = controller.get();

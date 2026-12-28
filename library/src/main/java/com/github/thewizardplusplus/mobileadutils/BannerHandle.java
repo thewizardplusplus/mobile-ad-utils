@@ -21,7 +21,7 @@ public final class BannerHandle {
   private final HandleEvents handleEvents;
   private final boolean locationTracking;
   private Optional<BannerLayout> layout = Optional.empty();
-  private volatile boolean destroyed;
+  private boolean destroyed;
 
   BannerHandle(
       @NonNull FlowableProcessor<AdEvent> source,
@@ -128,9 +128,12 @@ public final class BannerHandle {
 
     private void publish(@NonNull AdEvent event) {
       Objects.requireNonNull(event, "event");
-      if (!destroyed) {
-        handleEvents.publish(event);
-      }
+      SdkCallbacks.dispatch(
+          () -> {
+            if (!destroyed) {
+              handleEvents.publish(event);
+            }
+          });
     }
   }
 }
