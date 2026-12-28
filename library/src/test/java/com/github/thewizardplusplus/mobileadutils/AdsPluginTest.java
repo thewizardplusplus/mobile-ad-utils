@@ -1021,6 +1021,41 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void dismissalBeforeWorkerConfirmationReportsLateRewardDiagnostic() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        race(() -> ad.callback.rewarded(coins), ad.callback::dismissed);
+        handle
+            .events()
+            .test()
+            .assertValueCount(4)
+            .assertValueAt(2, AdDismissed.class::isInstance)
+            .assertValueAt(
+                3, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onRewarded"));
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void confirmationBeforeWorkerDismissalPublishesOneReward() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        race(ad.callback::dismissed, () -> ad.callback.rewarded(coins));
+        handle
+            .events()
+            .test()
+            .assertValueCount(4)
+            .assertValueAt(2, event -> ((RewardEarned) event).reward().equals(coins))
+            .assertValueAt(3, AdDismissed.class::isInstance);
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
     public void simultaneousConfirmationsPublishRewardBeforeDiagnostic() throws Exception {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         initialize(host.get());
@@ -1185,6 +1220,61 @@ public final class AdsPluginTest {
             .ofType(AdImpression.class)
             .test()
             .assertValue(event -> !event.data().isPresent());
+      }
+    }
+
+    @Test
+    public void racingShownCallbacksPublishShownBeforeDiagnostic() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        race(ad.callback::shown);
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, AdShown.class::isInstance)
+            .assertValueAt(
+                2, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdShown"));
+        assertThrows(IllegalStateException.class, handle::destroy);
+        ad.callback.dismissed();
+      }
+    }
+
+    @Test
+    public void dismissalRacingWorkerFailureFinishesAndReleasesOnce() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var error = AdError.create(1, "show failed", Optional.empty());
+        race(() -> ad.callback.failed(error), ad.callback::dismissed);
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, AdDismissed.class::isInstance)
+            .assertValueAt(
+                2,
+                event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdFailedToShow"));
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void failureRacingWorkerDismissalFinishesAndReleasesOnce() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var error = AdError.create(1, "show failed", Optional.empty());
+        race(ad.callback::dismissed, () -> ad.callback.failed(error));
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, event -> ((AdShowFailed) event).error().equals(error))
+            .assertValueAt(
+                2, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdDismissed"));
+        assertEquals(1, ad.releases);
       }
     }
 

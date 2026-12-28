@@ -183,63 +183,81 @@ public final class FullscreenHandle {
 
     @Override
     public void shown() {
-      if (state != State.SHOWING) {
-        unexpected("onAdShown");
-        return;
-      }
-      state = State.SHOWN;
-      handleEvents.publish(AdShown.create(handleEvents.id()));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state != State.SHOWING) {
+              unexpected("onAdShown");
+              return;
+            }
+            state = State.SHOWN;
+            handleEvents.publish(AdShown.create(handleEvents.id()));
+          });
     }
 
     @Override
     public void clicked() {
-      if (state != State.SHOWING && state != State.SHOWN) {
-        unexpected("onAdClicked");
-        return;
-      }
-      handleEvents.publish(AdClicked.create(handleEvents.id()));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state != State.SHOWING && state != State.SHOWN) {
+              unexpected("onAdClicked");
+              return;
+            }
+            handleEvents.publish(AdClicked.create(handleEvents.id()));
+          });
     }
 
     @Override
     public void impression(@NonNull Optional<ImpressionData> data) {
       Objects.requireNonNull(data, "data");
-      if (state != State.SHOWING && state != State.SHOWN) {
-        unexpected("onAdImpression");
-        return;
-      }
-      handleEvents.publish(AdImpression.create(handleEvents.id(), data));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state != State.SHOWING && state != State.SHOWN) {
+              unexpected("onAdImpression");
+              return;
+            }
+            handleEvents.publish(AdImpression.create(handleEvents.id(), data));
+          });
     }
 
     @Override
     public void rewarded(@NonNull Reward reward) {
       Objects.requireNonNull(reward, "reward");
-      if (earned || (state != State.SHOWING && state != State.SHOWN)) {
-        unexpected("onRewarded");
-        return;
-      }
-      earned = true;
-      handleEvents.publish(RewardEarned.create(handleEvents.id(), reward));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (earned || (state != State.SHOWING && state != State.SHOWN)) {
+              unexpected("onRewarded");
+              return;
+            }
+            earned = true;
+            handleEvents.publish(RewardEarned.create(handleEvents.id(), reward));
+          });
     }
 
     @Override
     public void dismissed() {
-      if (state != State.SHOWN && state != State.SHOWING) {
-        unexpected("onAdDismissed");
-        return;
-      }
-      finish();
-      handleEvents.publish(AdDismissed.create(handleEvents.id()));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state != State.SHOWN && state != State.SHOWING) {
+              unexpected("onAdDismissed");
+              return;
+            }
+            finish();
+            handleEvents.publish(AdDismissed.create(handleEvents.id()));
+          });
     }
 
     @Override
     public void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
-      if (state != State.SHOWING && state != State.SHOWN) {
-        unexpected("onAdFailedToShow");
-        return;
-      }
-      finish();
-      handleEvents.publish(AdShowFailed.create(handleEvents.id(), error));
+      SdkCallbacks.dispatch(
+          () -> {
+            if (state != State.SHOWING && state != State.SHOWN) {
+              unexpected("onAdFailedToShow");
+              return;
+            }
+            finish();
+            handleEvents.publish(AdShowFailed.create(handleEvents.id(), error));
+          });
     }
   }
 }
