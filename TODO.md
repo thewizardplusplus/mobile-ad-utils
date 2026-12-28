@@ -67,3 +67,11 @@ Implement `createBanner()`, resolve the container, and create the initially hidd
 Implement banner loading, visibility changes, and cleanup through `destroy()`.
 
 **Verify:** After `BannerCreated`, call `load()` with a test request and observe `AdLoaded`. Call `setVisible(true)` and verify that the banner is visible. Destroy it and verify that the container still contains its original child views and that the plugin's views have been removed.
+
+## 9. Serialize ad callbacks with handle lifecycle commands
+
+**Status:** Complete. Robolectric tests with a fake SDK verified both orders of competing show outcomes and reward confirmation versus dismissal. They also verified suppression of racing load and banner events after destruction, resource cleanup, and replay.
+
+Process fullscreen and banner callbacks on the Android main thread, including callbacks received on worker threads. Keep the event delivery scheduler independent of lifecycle transitions.
+
+**Verify:** Race duplicate show notifications, competing terminal outcomes, and reward confirmation against dismissal. Race fullscreen load results and banner callbacks against destruction. Check event order, diagnostics, single release, and replay of earlier events.
