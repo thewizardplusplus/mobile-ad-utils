@@ -128,7 +128,7 @@ public final class BannerHandle {
 
     private void publish(@NonNull AdEvent event) {
       Objects.requireNonNull(event, "event");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (!destroyed) {
               handleEvents.publish(event);

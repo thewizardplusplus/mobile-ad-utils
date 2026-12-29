@@ -140,7 +140,7 @@ public final class FullscreenHandle {
     @Override
     public void loaded(@NonNull SdkAdapter.LoadedAd loaded) {
       Objects.requireNonNull(loaded, "loaded");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state == State.DESTROYED && !completed) {
               completed = true;
@@ -158,7 +158,7 @@ public final class FullscreenHandle {
     @Override
     public void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (firstCallback("onAdFailedToLoad")) {
               state = State.IDLE;
@@ -183,7 +183,7 @@ public final class FullscreenHandle {
 
     @Override
     public void shown() {
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state != State.SHOWING) {
               unexpected("onAdShown");
@@ -196,7 +196,7 @@ public final class FullscreenHandle {
 
     @Override
     public void clicked() {
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state != State.SHOWING && state != State.SHOWN) {
               unexpected("onAdClicked");
@@ -209,7 +209,7 @@ public final class FullscreenHandle {
     @Override
     public void impression(@NonNull Optional<ImpressionData> data) {
       Objects.requireNonNull(data, "data");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state != State.SHOWING && state != State.SHOWN) {
               unexpected("onAdImpression");
@@ -222,7 +222,7 @@ public final class FullscreenHandle {
     @Override
     public void rewarded(@NonNull Reward reward) {
       Objects.requireNonNull(reward, "reward");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (earned || (state != State.SHOWING && state != State.SHOWN)) {
               unexpected("onRewarded");
@@ -235,7 +235,7 @@ public final class FullscreenHandle {
 
     @Override
     public void dismissed() {
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state != State.SHOWN && state != State.SHOWING) {
               unexpected("onAdDismissed");
@@ -249,7 +249,7 @@ public final class FullscreenHandle {
     @Override
     public void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
-      SdkCallbacks.dispatch(
+      ThreadUtils.runOnMainThread(
           () -> {
             if (state != State.SHOWING && state != State.SHOWN) {
               unexpected("onAdFailedToShow");
