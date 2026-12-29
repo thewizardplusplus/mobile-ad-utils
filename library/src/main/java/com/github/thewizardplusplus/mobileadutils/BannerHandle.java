@@ -21,7 +21,14 @@ public final class BannerHandle {
   private final HandleEvents handleEvents;
   private final boolean locationTracking;
   private Optional<BannerLayout> layout = Optional.empty();
-  private boolean destroyed;
+  private State state = State.CREATING;
+
+  private enum State {
+    CREATING,
+    IDLE,
+    CREATION_FAILED,
+    DESTROYED
+  }
 
   BannerHandle(
       @NonNull FlowableProcessor<AdEvent> source,
@@ -43,16 +50,17 @@ public final class BannerHandle {
     Objects.requireNonNull(options, "options");
     Objects.requireNonNull(activity, "activity");
     Objects.requireNonNull(sdk, "sdk");
-    if (destroyed) {
+    if (state != State.CREATING) {
       return;
     }
     AdEvent result =
         BannerLayout.create(
             handleEvents.id(), options, activity, sdk, attached -> layout = Optional.of(attached));
-    if (destroyed) {
+    if (state == State.DESTROYED) {
       releaseLayout();
       return;
     }
+    state = layout.isPresent() ? State.IDLE : State.CREATION_FAILED;
     handleEvents.publish(result);
   }
 
@@ -76,7 +84,7 @@ public final class BannerHandle {
   @MainThread
   public void destroy() {
     ThreadUtils.requireMainThread("BannerHandle.destroy()");
-    destroyed = true;
+    state = State.DESTROYED;
     releaseLayout();
   }
 
@@ -130,7 +138,7 @@ public final class BannerHandle {
       Objects.requireNonNull(event, "event");
       ThreadUtils.runOnMainThread(
           () -> {
-            if (!destroyed) {
+            if (state != State.DESTROYED) {
               handleEvents.publish(event);
             }
           });

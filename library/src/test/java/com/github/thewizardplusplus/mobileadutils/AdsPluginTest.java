@@ -389,11 +389,27 @@ public final class AdsPluginTest {
     }
 
     @Test
-    public void pendingBannerRejectsLoad() {
+    public void pendingBannerRejectsLoadAndVisibilityChanges() {
       initialize();
       BannerHandle handle = plugin.createBanner(settings().build());
       assertThrows(IllegalStateException.class, () -> handle.load(request));
+      assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
       handle.events().test().assertNoValues();
+    }
+
+    @Test
+    public void failedCreationRejectsCommandsAndPreservesFailureAfterDestroy() {
+      initialize();
+      BannerHandle handle = plugin.createBanner(settings().build());
+      shadowOf(Looper.getMainLooper()).idle();
+      final var events = handle.events().test().assertValue(BannerCreationFailed.class::isInstance);
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+      assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+      handle.destroy();
+      handle.destroy();
+      assertEquals(0, sdk.bannerRequests.size());
+      assertEquals(0, sdk.bannerReleases);
+      handle.events().test().assertValueSequence(events.values()).assertValueCount(1);
     }
 
     @Test
@@ -478,7 +494,9 @@ public final class AdsPluginTest {
         initialize();
         BannerHandle handle = plugin.createBanner(settings().setContainer(container).build());
         handle.destroy();
+        handle.destroy();
         shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, sdk.bannerReleases);
         assertEquals(0, container.getChildCount());
         handle.events().test().assertNoValues();
       }
