@@ -245,17 +245,58 @@ public final class AdsPluginTest {
     }
 
     @Test
-    public void manualLoadWhilePendingForwardsBothRequestsInOrder() {
+    public void pendingLoadRejectsAnotherRequestWithoutReplacingTheFirst() {
       try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
         Activity host = controller.get();
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         AdRequest next = AdRequest.builder().setAdUnitId("second").build();
         handle.load(request);
-        handle.load(next);
-        assertEquals(List.of(request, next), sdk.bannerRequests);
+        assertThrows(IllegalStateException.class, () -> handle.load(next));
+        assertEquals(List.of(request), sdk.bannerRequests);
         handle.events().test().assertValue(BannerCreated.class::isInstance);
-        sdk.bannerCallbacks.get(1).loaded();
+        sdk.bannerCallbacks.get(0).loaded();
         handle.events().test().assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
+    public void successfulLoadRejectsFurtherManualRequests() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.load(request);
+        sdk.bannerCallbacks.get(0).loaded();
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertEquals(List.of(request), sdk.bannerRequests);
+        handle.events().test().assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
+    public void failedRefreshKeepsManualLoadingDisabledAndAllowsLaterRefreshes() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        FrameLayout container = new FrameLayout(host);
+        BannerHandle handle = createBanner(host, container);
+        handle.load(request);
+        handle.setVisible(true);
+        var callback = sdk.bannerCallbacks.get(0);
+        callback.loaded();
+        assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
+        callback.failed(AdError.create(7, "offline", Optional.empty()));
+        assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertEquals(List.of(request), sdk.bannerRequests);
+        handle.setVisible(false);
+        callback.loaded();
+        assertEquals(View.GONE, container.getChildAt(0).getVisibility());
+        handle
+            .events()
+            .test()
+            .assertValueCount(4)
+            .assertValueAt(1, AdLoaded.class::isInstance)
+            .assertValueAt(2, AdLoadFailed.class::isInstance)
+            .assertValueAt(3, AdLoaded.class::isInstance);
       }
     }
 
@@ -270,8 +311,10 @@ public final class AdsPluginTest {
         new YandexSdkAdapter.BannerListener(sdk.bannerCallbacks.get(0))
             .onAdFailedToLoad(new AdRequestError(7, "offline", "test"));
         assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
+        assertEquals(List.of(request), sdk.bannerRequests);
         handle.load(request);
         sdk.bannerCallbacks.get(1).loaded();
+        assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
         AdError expected = AdError.create(7, "offline", Optional.of("test"));
         handle
             .events()
@@ -279,6 +322,32 @@ public final class AdsPluginTest {
             .assertValueCount(3)
             .assertValueAt(1, event -> ((AdLoadFailed) event).error().equals(expected))
             .assertValueAt(2, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
+    public void failureSubscriberCanRetryBeforeLateCallbacksFromTheFirstAttempt() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        final var events =
+            handle
+                .events()
+                .doOnNext(
+                    event -> {
+                      if (event instanceof AdLoadFailed) {
+                        handle.load(request);
+                      }
+                    })
+                .test();
+        handle.load(request);
+        var first = sdk.bannerCallbacks.get(0);
+        first.failed(AdError.create(7, "offline", Optional.empty()));
+        assertEquals(List.of(request, request), sdk.bannerRequests);
+        first.loaded();
+        events.assertValueCount(2).assertNoErrors();
+        sdk.bannerCallbacks.get(1).loaded();
+        events.assertValueCount(3).assertValueAt(2, AdLoaded.class::isInstance);
       }
     }
 
@@ -326,12 +395,16 @@ public final class AdsPluginTest {
         Activity host = controller.get();
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         handle.load(request);
-        var callback = sdk.bannerCallbacks.get(0);
+        final var callback = sdk.bannerCallbacks.get(0);
         handle.destroy();
+        handle.destroy();
+        assertEquals(1, sdk.bannerReleases);
         callback.loaded();
         callback.failed(AdError.create(7, "offline", Optional.empty()));
         callback.clicked();
         callback.impression(Optional.empty());
+        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
         handle.events().test().assertValue(BannerCreated.class::isInstance).assertNotComplete();
         plugin.events().test().assertValueCount(2);
       }

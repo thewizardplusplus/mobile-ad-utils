@@ -26,6 +26,8 @@ public final class BannerHandle {
   private enum State {
     CREATING,
     IDLE,
+    LOADING,
+    ACTIVE,
     CREATION_FAILED,
     DESTROYED
   }
@@ -70,6 +72,10 @@ public final class BannerHandle {
     ThreadUtils.requireMainThread("BannerHandle.load()");
     Objects.requireNonNull(request, "request");
     request.validateLocation(locationTracking);
+    if (state != State.IDLE) {
+      throw new IllegalStateException("Banner is not ready for a manual load");
+    }
+    state = State.LOADING;
     requireLayout().banner.loader().load(request, new BannerEvents());
   }
 
@@ -77,6 +83,9 @@ public final class BannerHandle {
   @MainThread
   public void setVisible(boolean visible) {
     ThreadUtils.requireMainThread("BannerHandle.setVisible()");
+    if (state != State.IDLE && state != State.LOADING && state != State.ACTIVE) {
+      throw new IllegalStateException("Banner is unavailable");
+    }
     requireLayout().setVisible(visible);
   }
 
@@ -112,6 +121,8 @@ public final class BannerHandle {
   }
 
   private final class BannerEvents implements SdkAdapter.BannerCallback {
+    private boolean retired;
+
     @Override
     public void loaded() {
       publish(AdLoaded.create(handleEvents.id()));
@@ -138,9 +149,18 @@ public final class BannerHandle {
       Objects.requireNonNull(event, "event");
       ThreadUtils.runOnMainThread(
           () -> {
-            if (state != State.DESTROYED) {
-              handleEvents.publish(event);
+            if (retired || state == State.DESTROYED) {
+              return;
             }
+            if (state == State.LOADING) {
+              if (event instanceof AdLoaded) {
+                state = State.ACTIVE;
+              } else if (event instanceof AdLoadFailed) {
+                retired = true;
+                state = State.IDLE;
+              }
+            }
+            handleEvents.publish(event);
           });
     }
   }
