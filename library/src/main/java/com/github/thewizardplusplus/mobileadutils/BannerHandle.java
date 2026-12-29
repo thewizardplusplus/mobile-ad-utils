@@ -66,7 +66,22 @@ public final class BannerHandle {
     handleEvents.publish(result);
   }
 
-  /** Starts loading a created banner. The SDK manages subsequent refreshes. */
+  /**
+   * Starts one manual attempt after creation or an initial load failure.
+   *
+   * <p>The plugin never retries automatically. The application controls retry delays and limits.
+   * Follow <a
+   * href="https://ads.yandex.com/helpcenter/en/dev/android/adaptive-sticky-banner#features">Yandex's
+   * retry guidance</a> and do not retry <a
+   * href="https://doc-static.yandex.net/src/support/RSYA-RMP/mobile-ads/ru/sdk8/javadoc/-yandex-mobile-ads/com.yandex.mobile.ads.common/-ad-request-error/-code/index.html">SYSTEM_ERROR</a>.
+   *
+   * <p>After the first success, only the SDK refreshes the banner. Each refresh can publish {@link
+   * AdLoaded} or {@link AdLoadFailed}. A failed refresh does not enable manual loading. Create a
+   * new handle to change the ad unit or targeting after success.
+   *
+   * @throws IllegalStateException if creation has not succeeded, a load is pending, a load has
+   *     succeeded, or the handle has been destroyed
+   */
   @MainThread
   public void load(@NonNull AdRequest request) {
     ThreadUtils.requireMainThread("BannerHandle.load()");
@@ -79,7 +94,12 @@ public final class BannerHandle {
     requireLayout().banner.loader().load(request, new BannerEvents());
   }
 
-  /** Shows or hides the entire banner after creation. */
+  /**
+   * Shows or hides the banner before, during, or after loading. Load outcomes and SDK refreshes
+   * preserve this setting.
+   *
+   * @throws IllegalStateException if creation has not succeeded or the handle has been destroyed
+   */
   @MainThread
   public void setVisible(boolean visible) {
     ThreadUtils.requireMainThread("BannerHandle.setVisible()");
@@ -89,7 +109,10 @@ public final class BannerHandle {
     requireLayout().setVisible(visible);
   }
 
-  /** Cancels pending creation or removes this banner and releases its SDK resources once. */
+  /**
+   * Cancels pending creation or removes the banner and releases its SDK resources once. Late
+   * callbacks are ignored. Previously published events remain available for replay.
+   */
   @MainThread
   public void destroy() {
     ThreadUtils.requireMainThread("BannerHandle.destroy()");

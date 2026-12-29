@@ -34,20 +34,22 @@ For event payloads and subscriptions, see [RxJava event access](rxjava_event_acc
 ### Operations
 
 - `void load(AdRequest request)`
-  - Available after `BannerCreated`.
-  - Each valid call forwards a request to the SDK immediately, even while a previous request is pending. The plugin does not queue or merge requests. Load callbacks describe the banner and do not identify individual requests.
-  - A loaded advertisement renders automatically when the banner is visible.
-  - Subsequent sticky-banner refreshes are managed by the SDK.
+  - After `BannerCreated`, the handle accepts one manual request at a time. The SDK listener has no request ID, so the plugin rejects overlapping calls.
+  - If the initial load fails, the application can call `load` again. The plugin never retries automatically. The application chooses the delay and maximum number of retries. Follow [Yandex’s retry guidance](https://ads.yandex.com/helpcenter/en/dev/android/adaptive-sticky-banner#features) and [do not retry `SYSTEM_ERROR`](https://doc-static.yandex.net/src/support/RSYA-RMP/mobile-ads/ru/sdk8/javadoc/-yandex-mobile-ads/com.yandex.mobile.ads.common/-ad-request-error/-code/index.html).
+  - After the first success, the SDK manages all refreshes. Even a failed refresh leaves manual loading disabled. Create a new handle to change the ad unit or targeting.
+  - Before successful creation, during a pending load, after the first success, or after destruction, a valid request throws `IllegalStateException` synchronously. The handle stays unchanged, makes no SDK call and publishes no event.
+  - A loaded ad renders automatically when the banner is visible. A past success does not guarantee which ad is currently visible.
 
 - `void setVisible(boolean visible)`
-  - Shows or hides the entire banner View without destroying the handle.
+  - Shows or hides the entire banner after successful creation, including while loading. Before successful creation or after destruction, the call throws `IllegalStateException`.
+  - Manual attempts and SDK refreshes preserve the visibility setting regardless of outcome.
   - Does not modify or cover individual advertising elements.
   - Does not promise to suspend SDK network activity.
 
 - `void destroy()`
-  - Removes the View and releases SDK resources.
+  - Cancels pending creation or removes the View and releases SDK resources.
   - Is idempotent.
-  - Suppresses new events for this handle.
+  - Ignores late callbacks and suppresses new events. Previously published events remain replayable.
   - Invalidates the handle for further operations.
 
 ### Events
@@ -60,7 +62,7 @@ For event payloads and subscriptions, see [RxJava event access](rxjava_event_acc
   - An advertisement loaded successfully.
   - May occur repeatedly during the handle's lifetime.
 - `AdLoadFailed`
-  - Ad loading failed.
+  - A manual attempt or an SDK refresh failed.
   - Does not automatically hide or destroy the banner.
 - `AdClicked`
   - The SDK registered an ad click.
