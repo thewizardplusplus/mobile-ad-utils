@@ -9,7 +9,14 @@ import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
 import com.google.auto.value.AutoValue;
 import java.util.Optional;
 
-/** Boundary for SDK initialization and ad operations. */
+/**
+ * Boundary for SDK initialization and ad operations.
+ *
+ * <p>The plugin calls SDK operations, including release, on the Android main thread. Ad callbacks
+ * may arrive synchronously, concurrently on arbitrary threads, or after destruction. Handles
+ * process callbacks inline on the main thread and post worker callbacks to its queue. Main-thread
+ * processing order determines which transition wins, independently of Rx delivery.
+ */
 interface SdkAdapter {
   /** Keeps the Android view separate from the replayable size snapshot. */
   @AutoValue

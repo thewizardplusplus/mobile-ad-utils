@@ -90,6 +90,7 @@ public final class AdsPluginTest {
     start.await(5, TimeUnit.SECONDS);
     other.run();
     worker.get(5, TimeUnit.SECONDS);
+    shadowOf(Looper.getMainLooper()).idle();
   }
 
   private static final class RecordingSdk implements SdkAdapter {
@@ -139,6 +140,7 @@ public final class AdsPluginTest {
 
       @Override
       public void release() {
+        assertSame(Looper.getMainLooper().getThread(), Thread.currentThread());
         releases++;
       }
     }
@@ -277,6 +279,44 @@ public final class AdsPluginTest {
             .assertValueCount(3)
             .assertValueAt(1, event -> ((AdLoadFailed) event).error().equals(expected))
             .assertValueAt(2, AdLoaded.class::isInstance);
+      }
+    }
+
+    @Test
+    public void destroySuppressesRacingBannerCallbacksAndPreservesLiveHistory() throws Exception {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        var container = new FrameLayout(host);
+        BannerHandle handle = createBanner(host, container);
+        var events = handle.events().test();
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        Runnable refresh =
+            () -> {
+              callback.loaded();
+              callback.clicked();
+              callback.impression(Optional.empty());
+            };
+        race(refresh);
+        events
+            .assertValueCount(7)
+            .assertValueAt(1, AdLoaded.class::isInstance)
+            .assertValueAt(2, AdClicked.class::isInstance)
+            .assertValueAt(3, AdImpression.class::isInstance)
+            .assertValueAt(4, AdLoaded.class::isInstance)
+            .assertValueAt(5, AdClicked.class::isInstance)
+            .assertValueAt(6, AdImpression.class::isInstance);
+        race(
+            () -> {
+              refresh.run();
+              callback.failed(AdError.create(7, "offline", Optional.empty()));
+            },
+            handle::destroy);
+        handle.destroy();
+        assertEquals(1, sdk.bannerReleases);
+        assertEquals(0, container.getChildCount());
+        events.assertValueCount(7).assertNotComplete().assertNoErrors();
+        handle.events().test().assertValueSequence(events.values());
       }
     }
 
@@ -1019,6 +1059,41 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void dismissalBeforeWorkerConfirmationReportsLateRewardDiagnostic() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        race(() -> ad.callback.rewarded(coins), ad.callback::dismissed);
+        handle
+            .events()
+            .test()
+            .assertValueCount(4)
+            .assertValueAt(2, AdDismissed.class::isInstance)
+            .assertValueAt(
+                3, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onRewarded"));
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void confirmationBeforeWorkerDismissalPublishesOneReward() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        initialize(host.get());
+        var ad = new RecordingSdk.RecordingAd();
+        FullscreenHandle handle = show(ad);
+        race(ad.callback::dismissed, () -> ad.callback.rewarded(coins));
+        handle
+            .events()
+            .test()
+            .assertValueCount(4)
+            .assertValueAt(2, event -> ((RewardEarned) event).reward().equals(coins))
+            .assertValueAt(3, AdDismissed.class::isInstance);
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
     public void simultaneousConfirmationsPublishRewardBeforeDiagnostic() throws Exception {
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
         initialize(host.get());
@@ -1187,6 +1262,61 @@ public final class AdsPluginTest {
     }
 
     @Test
+    public void racingShownCallbacksPublishShownBeforeDiagnostic() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        race(ad.callback::shown);
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, AdShown.class::isInstance)
+            .assertValueAt(
+                2, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdShown"));
+        assertThrows(IllegalStateException.class, handle::destroy);
+        ad.callback.dismissed();
+      }
+    }
+
+    @Test
+    public void dismissalRacingWorkerFailureFinishesAndReleasesOnce() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var error = AdError.create(1, "show failed", Optional.empty());
+        race(() -> ad.callback.failed(error), ad.callback::dismissed);
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, AdDismissed.class::isInstance)
+            .assertValueAt(
+                2,
+                event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdFailedToShow"));
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
+    public void failureRacingWorkerDismissalFinishesAndReleasesOnce() throws Exception {
+      try (var host = Robolectric.buildActivity(Activity.class).setup()) {
+        FullscreenHandle handle = load(host.get());
+        handle.show();
+        var error = AdError.create(1, "show failed", Optional.empty());
+        race(ad.callback::dismissed, () -> ad.callback.failed(error));
+        handle
+            .events()
+            .test()
+            .assertValueCount(3)
+            .assertValueAt(1, event -> ((AdShowFailed) event).error().equals(error))
+            .assertValueAt(
+                2, event -> ((UnexpectedSdkCallback) event).callbackName().equals("onAdDismissed"));
+        assertEquals(1, ad.releases);
+      }
+    }
+
+    @Test
     public void activeShowRejectsDestructionUntilFailure() {
       FullscreenHandle handle = load(ApplicationProvider.getApplicationContext());
       try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
@@ -1210,6 +1340,33 @@ public final class AdsPluginTest {
       handle.destroy();
       handle.destroy();
       assertEquals(1, ad.releases);
+      assertThrows(IllegalStateException.class, handle::show);
+      assertThrows(IllegalStateException.class, () -> handle.load(request));
+    }
+
+    @Test
+    public void destroyDiscardsRacingLoadSuccessAndReleasesAdOnce() throws Exception {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      race(() -> callback.loaded(ad), handle::destroy);
+      handle.destroy();
+      assertEquals(1, ad.releases);
+      assertDestroyed(handle);
+    }
+
+    @Test
+    public void destroyDiscardsRacingLoadFailureAndPreventsRetry() throws Exception {
+      FullscreenHandle handle = createHandle(ApplicationProvider.getApplicationContext());
+      handle.load(request);
+      var callback = sdk.loads.get(0);
+      var error = AdError.create(1, "offline", Optional.empty());
+      race(() -> callback.failed(error), handle::destroy);
+      assertDestroyed(handle);
+    }
+
+    private void assertDestroyed(FullscreenHandle handle) {
+      handle.events().test().assertNoValues();
       assertThrows(IllegalStateException.class, handle::show);
       assertThrows(IllegalStateException.class, () -> handle.load(request));
     }

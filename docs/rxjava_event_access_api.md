@@ -124,6 +124,7 @@ The first valid callback for a single-occurrence transition updates state and pu
 
 ## SDK Integration
 
+- Ad handles process SDK callbacks and lifecycle commands on the Android main thread. A callback on another thread is queued. The order of processing on the main thread determines which transition wins. For example, if destruction runs before a queued load result, the handle discards the result and releases any newly loaded ad without publishing an event.
 - Internal SDK callbacks first update wrapper state and perform required resource cleanup, then publish immutable events.
 - Use a serialized processor to prevent concurrent or reentrant publication from violating the event protocol:
   - `ReplayProcessor.<AdEvent>create().toSerialized()`.
