@@ -252,7 +252,9 @@ public final class AdsPluginTest {
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         AdRequest next = AdRequest.builder().setAdUnitId("second").build();
         handle.load(request);
-        assertThrows(IllegalStateException.class, () -> handle.load(next));
+        assertEquals(
+            "Cannot load in state LOADING",
+            assertThrows(IllegalStateException.class, () -> handle.load(next)).getMessage());
         assertEquals(List.of(request), sdk.bannerRequests);
         handle.events().test().assertValue(BannerCreated.class::isInstance);
         sdk.bannerCallbacks.get(0).loaded();
@@ -267,7 +269,9 @@ public final class AdsPluginTest {
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         handle.load(request);
         sdk.bannerCallbacks.get(0).loaded();
-        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertEquals(
+            "Cannot load in state ACTIVE",
+            assertThrows(IllegalStateException.class, () -> handle.load(request)).getMessage());
         assertEquals(List.of(request), sdk.bannerRequests);
         handle.events().test().assertValueCount(2).assertValueAt(1, AdLoaded.class::isInstance);
       }
@@ -545,8 +549,13 @@ public final class AdsPluginTest {
     public void pendingBannerRejectsLoadAndVisibilityChanges() {
       initialize();
       BannerHandle handle = plugin.createBanner(settings().build());
-      assertThrows(IllegalStateException.class, () -> handle.load(request));
-      assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+      assertEquals(
+          "Cannot load in state CREATING",
+          assertThrows(IllegalStateException.class, () -> handle.load(request)).getMessage());
+      assertEquals(
+          "Cannot setVisible in state CREATING",
+          assertThrows(IllegalStateException.class, () -> handle.setVisible(true)).getMessage());
+      assertEquals(0, sdk.bannerRequests.size());
       handle.events().test().assertNoValues();
     }
 
@@ -556,8 +565,12 @@ public final class AdsPluginTest {
       BannerHandle handle = plugin.createBanner(settings().build());
       shadowOf(Looper.getMainLooper()).idle();
       final var events = handle.events().test().assertValue(BannerCreationFailed.class::isInstance);
-      assertThrows(IllegalStateException.class, () -> handle.load(request));
-      assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+      assertEquals(
+          "Cannot load in state CREATION_FAILED",
+          assertThrows(IllegalStateException.class, () -> handle.load(request)).getMessage());
+      assertEquals(
+          "Cannot setVisible in state CREATION_FAILED",
+          assertThrows(IllegalStateException.class, () -> handle.setVisible(true)).getMessage());
       handle.destroy();
       handle.destroy();
       assertEquals(0, sdk.bannerRequests.size());
@@ -571,7 +584,10 @@ public final class AdsPluginTest {
         Activity host = controller.get();
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         handle.destroy();
-        assertThrows(IllegalStateException.class, () -> handle.load(request));
+        assertEquals(
+            "Cannot load in state DESTROYED",
+            assertThrows(IllegalStateException.class, () -> handle.load(request)).getMessage());
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
         assertEquals(0, sdk.bannerRequests.size());
       }
     }
@@ -661,7 +677,11 @@ public final class AdsPluginTest {
         Activity host = controller.get();
         BannerHandle handle = createBanner(host, new FrameLayout(host));
         handle.destroy();
-        assertThrows(IllegalStateException.class, () -> handle.setVisible(true));
+        assertEquals(
+            "Cannot setVisible in state DESTROYED",
+            assertThrows(IllegalStateException.class, () -> handle.setVisible(true)).getMessage());
+        handle.events().test().assertValue(BannerCreated.class::isInstance);
+        assertEquals(0, sdk.bannerRequests.size());
       }
     }
 

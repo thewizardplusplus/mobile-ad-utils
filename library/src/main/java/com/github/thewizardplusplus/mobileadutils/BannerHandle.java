@@ -87,11 +87,9 @@ public final class BannerHandle {
     ThreadUtils.requireMainThread("BannerHandle.load()");
     Objects.requireNonNull(request, "request");
     request.validateLocation(locationTracking);
-    if (state != State.IDLE) {
-      throw new IllegalStateException("Banner is not ready for a manual load");
-    }
+    BannerLayout attached = requireLayout("load", state == State.IDLE);
     state = State.LOADING;
-    requireLayout().banner.loader().load(request, new BannerEvents());
+    attached.banner.loader().load(request, new BannerEvents());
   }
 
   /**
@@ -103,10 +101,9 @@ public final class BannerHandle {
   @MainThread
   public void setVisible(boolean visible) {
     ThreadUtils.requireMainThread("BannerHandle.setVisible()");
-    if (state != State.IDLE && state != State.LOADING && state != State.ACTIVE) {
-      throw new IllegalStateException("Banner is unavailable");
-    }
-    requireLayout().setVisible(visible);
+    requireLayout(
+            "setVisible", state == State.IDLE || state == State.LOADING || state == State.ACTIVE)
+        .setVisible(visible);
   }
 
   /**
@@ -133,8 +130,12 @@ public final class BannerHandle {
   }
 
   @NonNull
-  private BannerLayout requireLayout() {
-    return layout.orElseThrow(() -> new IllegalStateException("Banner is unavailable"));
+  private BannerLayout requireLayout(@NonNull String command, boolean allowed) {
+    Objects.requireNonNull(command, "command");
+    if (!allowed || !layout.isPresent()) {
+      throw new IllegalStateException("Cannot " + command + " in state " + state);
+    }
+    return layout.get();
   }
 
   private void releaseLayout() {
