@@ -14,7 +14,6 @@ import com.github.thewizardplusplus.mobileadutils.events.AdShowFailed;
 import com.github.thewizardplusplus.mobileadutils.events.AdShown;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned;
 import com.github.thewizardplusplus.mobileadutils.events.RewardEarned.Reward;
-import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
 import io.reactivex.rxjava3.processors.FlowableProcessor;
@@ -128,9 +127,7 @@ public final class FullscreenHandle {
         return false;
       }
       if (completed) {
-        handleEvents.publish(
-            UnexpectedSdkCallback.create(
-                name, Optional.of(handleEvents.id()), Optional.of(operationId)));
+        handleEvents.unexpectedSdkCallback(name, operationId);
         return false;
       }
       completed = true;
@@ -175,9 +172,7 @@ public final class FullscreenHandle {
     private void unexpected(@NonNull String name) {
       Objects.requireNonNull(name, "name");
       if (state != State.DESTROYED) {
-        handleEvents.publish(
-            UnexpectedSdkCallback.create(
-                name, Optional.of(handleEvents.id()), Optional.of(operationId)));
+        handleEvents.unexpectedSdkCallback(name, operationId);
       }
     }
 

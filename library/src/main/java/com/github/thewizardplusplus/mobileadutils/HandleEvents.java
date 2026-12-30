@@ -1,6 +1,7 @@
 package com.github.thewizardplusplus.mobileadutils;
 
 import androidx.annotation.NonNull;
+import com.github.thewizardplusplus.mobileadutils.events.UnexpectedSdkCallback;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Scheduler;
 import io.reactivex.rxjava3.processors.FlowableProcessor;
@@ -25,6 +26,12 @@ final class HandleEvents {
   @NonNull
   UUID id() {
     return id;
+  }
+
+  void unexpectedSdkCallback(@NonNull String callbackName, @NonNull UUID operationId) {
+    Objects.requireNonNull(callbackName, "callbackName");
+    Objects.requireNonNull(operationId, "operationId");
+    publish(UnexpectedSdkCallback.create(callbackName, Optional.of(id), Optional.of(operationId)));
   }
 
   void publish(@NonNull AdEvent event) {
