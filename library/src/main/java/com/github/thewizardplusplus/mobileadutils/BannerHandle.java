@@ -144,46 +144,66 @@ public final class BannerHandle {
   }
 
   private final class BannerEvents implements SdkAdapter.BannerCallback {
+    private final UUID operationId = UUID.randomUUID();
     private boolean retired;
+
+    private boolean acceptsResult(@NonNull String callbackName) {
+      Objects.requireNonNull(callbackName, "callbackName");
+      if (state == State.DESTROYED) {
+        return false;
+      }
+      if (retired) {
+        handleEvents.unexpectedSdkCallback(callbackName, operationId);
+        return false;
+      }
+      return true;
+    }
 
     @Override
     public void loaded() {
-      publish(AdLoaded.create(handleEvents.id()));
+      ThreadUtils.runOnMainThread(
+          () -> {
+            if (acceptsResult("onAdLoaded")) {
+              state = State.ACTIVE;
+              handleEvents.publish(AdLoaded.create(handleEvents.id()));
+            }
+          });
     }
 
     @Override
     public void failed(@NonNull AdError error) {
       Objects.requireNonNull(error, "error");
-      publish(AdLoadFailed.create(handleEvents.id(), error));
+      ThreadUtils.runOnMainThread(
+          () -> {
+            if (!acceptsResult("onAdFailedToLoad")) {
+              return;
+            }
+            if (state == State.LOADING) {
+              retired = true;
+              state = State.IDLE;
+            }
+            handleEvents.publish(AdLoadFailed.create(handleEvents.id(), error));
+          });
     }
 
     @Override
     public void clicked() {
-      publish(AdClicked.create(handleEvents.id()));
+      ThreadUtils.runOnMainThread(
+          () -> {
+            if (!retired && state != State.DESTROYED) {
+              handleEvents.publish(AdClicked.create(handleEvents.id()));
+            }
+          });
     }
 
     @Override
     public void impression(@NonNull Optional<ImpressionData> data) {
       Objects.requireNonNull(data, "data");
-      publish(AdImpression.create(handleEvents.id(), data));
-    }
-
-    private void publish(@NonNull AdEvent event) {
-      Objects.requireNonNull(event, "event");
       ThreadUtils.runOnMainThread(
           () -> {
-            if (retired || state == State.DESTROYED) {
-              return;
+            if (!retired && state != State.DESTROYED) {
+              handleEvents.publish(AdImpression.create(handleEvents.id(), data));
             }
-            if (state == State.LOADING) {
-              if (event instanceof AdLoaded) {
-                state = State.ACTIVE;
-              } else if (event instanceof AdLoadFailed) {
-                retired = true;
-                state = State.IDLE;
-              }
-            }
-            handleEvents.publish(event);
           });
     }
   }

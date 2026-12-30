@@ -62,7 +62,7 @@ Implement `createBanner()`, resolve the container, and create the initially hidd
 
 ## 8. Load, show, and remove a sticky banner
 
-**Status:** Complete. Robolectric tests with a fake SDK verified loading after `BannerCreated`, delivery of `AdLoaded`, visibility changes, and removal of direct and wrapped banners without removing the host's original children. They also verified that overlapping loads are rejected, only an initial failure allows a manual retry, and SDK refreshes preserve visibility even after failure. Repeated destruction in every state suppresses late callbacks and preserves replay history.
+**Status:** Complete. Robolectric tests with a fake SDK verified loading after `BannerCreated`, delivery of `AdLoaded`, visibility changes, and removal of direct and wrapped banners without removing the host's original children. They also verified that overlapping loads are rejected, only an initial failure allows a manual retry, and SDK refreshes preserve visibility even after failure. Tests also confirmed that late results from a failed listener produce diagnostics tied to the original attempt without changing a retry’s outcome. Repeated destruction in every state suppresses late callbacks and preserves replay history.
 
 Implement banner loading, visibility changes, and cleanup through `destroy()`.
 

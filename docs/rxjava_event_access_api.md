@@ -120,7 +120,9 @@ Each SDK click or impression notification during an active show attempt produces
 
 Specify the scope of each callback when adding an event. Initialization completes once per plugin instance, a reward is earned at most once per rewarded handle, and a load attempt has one terminal outcome. For a banner, each accepted manual attempt can publish one `AdLoaded` or `AdLoadFailed`. An initial failure makes the handle ready for a manual retry before subscribers receive the failure.
 
-The first `AdLoaded` ends manual loading for that banner. From then on, each SDK refresh can produce another `AdLoaded` or `AdLoadFailed`. Both are repeatable events, including consecutive failures. Neither outcome reopens manual loading or counts as a duplicate callback.
+Each accepted manual banner load has a distinct operation ID and listener. After a manual failure, every subsequent `onAdLoaded` or `onAdFailedToLoad` delivered to that listener while the handle is live publishes `UnexpectedSdkCallback` with the original operation ID. These callbacks cannot change a retry’s outcome. The SDK supplies no request ID, so the plugin can attribute a late result to a failed attempt only through its listener.
+
+The first `AdLoaded` ends manual loading for that banner. From then on, each SDK refresh on the successful listener can produce another `AdLoaded` or `AdLoadFailed`. Both are repeatable events, including consecutive failures. Neither outcome reopens manual loading or counts as a duplicate callback.
 
 The first valid callback for a single-occurrence transition updates state and publishes the domain event. Each duplicate callback for that transition publishes `UnexpectedSdkCallback` after the domain event, including when callbacks race. The operation retains its outcome and the shared stream stays open. Replaying an event or repeating an idempotent public command does not generate a diagnostic.
 

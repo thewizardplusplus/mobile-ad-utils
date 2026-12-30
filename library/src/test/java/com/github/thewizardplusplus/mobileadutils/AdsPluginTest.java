@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -284,6 +285,7 @@ public final class AdsPluginTest {
         callback.loaded();
         assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
         callback.failed(AdError.create(7, "offline", Optional.empty()));
+        callback.failed(AdError.create(8, "timeout", Optional.empty()));
         assertEquals(View.VISIBLE, container.getChildAt(0).getVisibility());
         assertThrows(IllegalStateException.class, () -> handle.load(request));
         assertEquals(List.of(request), sdk.bannerRequests);
@@ -293,10 +295,11 @@ public final class AdsPluginTest {
         handle
             .events()
             .test()
-            .assertValueCount(4)
+            .assertValueCount(5)
             .assertValueAt(1, AdLoaded.class::isInstance)
             .assertValueAt(2, AdLoadFailed.class::isInstance)
-            .assertValueAt(3, AdLoaded.class::isInstance);
+            .assertValueAt(3, AdLoadFailed.class::isInstance)
+            .assertValueAt(4, AdLoaded.class::isInstance);
       }
     }
 
@@ -342,12 +345,89 @@ public final class AdsPluginTest {
                 .test();
         handle.load(request);
         var first = sdk.bannerCallbacks.get(0);
-        first.failed(AdError.create(7, "offline", Optional.empty()));
+        var error = AdError.create(7, "offline", Optional.empty());
+        first.failed(error);
         assertEquals(List.of(request, request), sdk.bannerRequests);
         first.loaded();
-        events.assertValueCount(2).assertNoErrors();
+        first.failed(error);
         sdk.bannerCallbacks.get(1).loaded();
-        events.assertValueCount(3).assertValueAt(2, AdLoaded.class::isInstance);
+        var history =
+            events
+                .assertValueCount(5)
+                .assertNoErrors()
+                .assertValueAt(1, AdLoadFailed.class::isInstance)
+                .assertValueAt(4, AdLoaded.class::isInstance)
+                .values();
+        assertEquals(
+            assertDiagnostic(history.get(2), handle, "onAdLoaded"),
+            assertDiagnostic(history.get(3), handle, "onAdFailedToLoad"));
+      }
+    }
+
+    @Test
+    public void lateResultsKeepTheirFailedAttemptIdentityAcrossRetriesAndReplay() {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        final var events = handle.events().test();
+        var error = AdError.create(7, "offline", Optional.empty());
+        handle.load(request);
+        var first = sdk.bannerCallbacks.get(0);
+        first.failed(error);
+        first.loaded();
+        first.failed(error);
+        first.clicked();
+        first.impression(Optional.empty());
+        handle.load(request);
+        var retry = sdk.bannerCallbacks.get(1);
+        first.loaded();
+        first.failed(error);
+        retry.failed(error);
+        retry.loaded();
+
+        var history =
+            events
+                .assertValueCount(8)
+                .assertNoErrors()
+                .assertValueAt(1, AdLoadFailed.class::isInstance)
+                .assertValueAt(6, AdLoadFailed.class::isInstance)
+                .values();
+        var firstId = assertDiagnostic(history.get(2), handle, "onAdLoaded");
+        assertEquals(firstId, assertDiagnostic(history.get(3), handle, "onAdFailedToLoad"));
+        assertEquals(firstId, assertDiagnostic(history.get(4), handle, "onAdLoaded"));
+        assertEquals(firstId, assertDiagnostic(history.get(5), handle, "onAdFailedToLoad"));
+        assertNotEquals(firstId, assertDiagnostic(history.get(7), handle, "onAdLoaded"));
+        assertEquals(history.size(), history.stream().map(AdEvent::eventId).distinct().count());
+        handle.events().test().assertValueSequence(history);
+        plugin.events().skip(1).test().assertValueSequence(history);
+      }
+    }
+
+    @NonNull
+    private static UUID assertDiagnostic(
+        @NonNull AdEvent event, @NonNull BannerHandle handle, @NonNull String name) {
+      var diagnostic = (UnexpectedSdkCallback) event;
+      assertEquals(Optional.of(handle.id()), diagnostic.adInstanceId());
+      assertEquals(name, diagnostic.callbackName());
+      return diagnostic.operationId().get();
+    }
+
+    @Test
+    public void destroySuppressesQueuedDiagnosticsFromFailedAttempt() throws Exception {
+      try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+        Activity host = controller.get();
+        BannerHandle handle = createBanner(host, new FrameLayout(host));
+        handle.load(request);
+        var callback = sdk.bannerCallbacks.get(0);
+        var error = AdError.create(7, "offline", Optional.empty());
+        callback.failed(error);
+        race(
+            () -> {
+              callback.loaded();
+              callback.failed(error);
+            },
+            handle::destroy);
+        handle.events().test().assertValueCount(2).assertValueAt(1, AdLoadFailed.class::isInstance);
       }
     }
 
